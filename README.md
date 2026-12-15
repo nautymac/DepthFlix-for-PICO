@@ -45,7 +45,9 @@ hand is kept for each photo.
 
 DepthFlix is registered with the headset's assistant for: play and pause, skipping, next and previous photo, 3D
 on or off, screen size and picture shape, continue watching, opening the lists, and opening a file by its name.
-The assistant is told whether it worked, never a file name. Whether it calls apps of other makers is unconfirmed.
+The assistant is told whether it worked, never a file name. The list "Apps Doubao AI Can Control" in its settings holds only
+apps PICO has chosen, so DepthFlix is not in it. Play and pause also come in through Android's media session,
+which does not depend on that list.
 
 ## Install
 

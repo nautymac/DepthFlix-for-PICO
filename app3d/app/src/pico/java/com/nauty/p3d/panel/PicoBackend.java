@@ -219,6 +219,7 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
     public void onDestroy() {
         main.removeCallbacks(fireReady);
         if (active == this) active = null;
+        if (media != null) { media.release(); media = null; }
         PicoScreen closing = screen;
         screen = null;
         if (closing != null) {
@@ -328,11 +329,15 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
     @Override
     public void onPosition(long positionMs, long durationMs) {
         if (screen == null || remote == null || remote.isPhoto()) return;
+        if (media == null) media = new PicoMediaSession(activity, remote);
+        media.update(positionMs, durationMs);
         screen.setTimeline(positionMs, durationMs, remote::seekTo);
         if (remote.isPlaying() != barPlaying) updateBar();   // 끝까지 재생돼 멈춘 경우
     }
 
     private boolean barPlaying;
+    /** 영상에만 있다. */
+    private PicoMediaSession media;
 
     private PicoButton button(int icon, int label, boolean showLabel, Runnable click) {
         return new PicoButton(icon, activity.getString(label), showLabel, click);
