@@ -98,8 +98,12 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
 
-        if (getResources().getBoolean(R.bool.headset_ui)) buildHeadsetUi();
-        else buildTabletUi();
+        if (getResources().getBoolean(R.bool.headset_ui)) {
+            buildHeadsetUi();
+            restorePlace();
+        } else {
+            buildTabletUi();
+        }
 
         if (!hasStoragePermission()) {
             requestPermissions(storagePermissions(), REQ_PERM);
@@ -321,7 +325,70 @@ public class MainActivity extends Activity {
         usbMode = false;
         kind = k;
         openFolder = null;
+        savePlace();
         reload();
+    }
+
+    // ---- 보던 자리 기억 (헤드셋) ----
+    //
+    // 헤드셋에서는 창을 닫는 것이 앱을 끝내는 것이라, 다시 열 때마다 처음부터 찾아 들어가야
+    // 했다. 사용자가 옮겨 다닐 때마다 적어 두고 다음에 그 자리에서 시작한다.
+
+    private static final String KEY_PLACE_KIND = "place_kind";
+    private static final String KEY_PLACE_FOLDER = "place_folder";
+    private static final String KEY_PLACE_USB = "place_usb";
+    /** 종류마다 마지막으로 들어갔던 폴더. 폴더 목록으로 나왔을 때 그 줄이 보이게 한다. */
+    private static final String KEY_LAST_FOLDER = "place_last:";
+
+    private void savePlace() {
+        if (grid == null) return;
+        android.content.SharedPreferences.Editor e = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString(KEY_PLACE_KIND, kind.name())
+                .putString(KEY_PLACE_FOLDER, usbMode ? null : openFolder)
+                .putString(KEY_PLACE_USB, usbMode ? usbPath.get(usbPath.size() - 1)[0] : null);
+        if (!usbMode && openFolder != null) e.putString(KEY_LAST_FOLDER + kind.name(), openFolder);
+        e.apply();
+    }
+
+    private void restorePlace() {
+        android.content.SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        kind = MediaLibrary.Kind.IMAGE.name().equals(sp.getString(KEY_PLACE_KIND, null))
+                ? MediaLibrary.Kind.IMAGE : MediaLibrary.Kind.VIDEO;
+        openFolder = sp.getString(KEY_PLACE_FOLDER, null);
+        String doc = sp.getString(KEY_PLACE_USB, null);
+        Uri tree = doc == null ? null : UsbLibrary.treeFor(this, UsbLibrary.mountedVolume(this));
+        if (tree != null && doc.startsWith(UsbLibrary.rootDocId(tree))) {
+            usbMode = true;
+            usbTree = tree;
+            usbPathTo(doc);
+        }
+    }
+
+    /** 이 줄이 화면에 없으면 보이는 곳으로 옮긴다. 이미 보이면 건드리지 않는다. */
+    private void bringIntoView(int at) {
+        final int seq = ++bringSeq;
+        bringIntoView(at, seq, 6);
+    }
+
+    private int bringSeq;
+
+    /**
+     * 목록이 아직 그려지지 않았거나 그사이 다시 그려지면 옮긴 것이 사라진다. 그래서 정말
+     * 보이는지 확인하며 몇 번까지 되풀이한다. 사용자가 그사이 다른 곳으로 가면 그만둔다.
+     */
+    private void bringIntoView(final int at, final int seq, final int tries) {
+        list.postDelayed(() -> {
+            if (seq != bringSeq || at < 0 || at >= rows.size()) return;
+            int first = list.getFirstVisiblePosition(), last = list.getLastVisiblePosition();
+            boolean drawn = list.getChildCount() > 0;
+            if (drawn && at >= first && at <= last) {
+                View row = list.getChildAt(at - first);
+                if (row != null && row.getTop() >= 0 && row.getBottom() <= list.getHeight()) return;
+            }
+            // 큰 카드는 두 줄이 다 안 들어가므로 그 줄을 맨 위에 둔다.
+            if (drawn) list.setSelection(grid.getNumColumns() > 1 ? at : Math.max(0, at - 2));
+            if (tries > 0) bringIntoView(at, seq, tries - 1);
+        }, 120);
     }
 
     /** 화면 위쪽 버튼들을 지금 보는 것에 맞춘다. */
@@ -341,6 +408,7 @@ public class MainActivity extends Activity {
         } else if (openFolder == null) {
             if (pos < 0 || pos >= folders.size()) return;
             openFolder = folders.get(pos).path;
+            savePlace();
             reload();
         } else if (pos >= 0 && pos < uris.size()) {
             openFromList(uris.get(pos), titles.get(pos));
@@ -442,11 +510,13 @@ public class MainActivity extends Activity {
             } else {
                 usbMode = false;
             }
+            savePlace();
             reload();
             return;
         }
         if (openFolder != null && !autoOpened) {
             openFolder = null;
+            savePlace();
             reload();
             return;
         }
@@ -514,6 +584,9 @@ public class MainActivity extends Activity {
         // 저절로 들어온 폴더와, 뽑힌 USB 의 폴더에서는 나와서 다시 본다.
         if (autoOpened || (UsbIndex.isUsb(openFolder) && !UsbIndex.active())) openFolder = null;
         autoOpened = false;
+        // 다 훑었는데 그 폴더에 이 종류가 없다 (지워졌거나 다른 드라이브다).
+        if (UsbIndex.isUsb(openFolder) && !UsbIndex.scanning()
+                && UsbIndex.items(kind, openFolder).isEmpty()) openFolder = null;
         if (openFolder == null) loadFolders(photo);
         else                    loadFiles(photo);
         updateHeadsetBar();
@@ -583,8 +656,18 @@ public class MainActivity extends Activity {
             r.coverOf = f.path;
             rows.add(r);
         }
+        boolean freshList = !sameView();
         show(display, getString(UsbIndex.scanning() ? R.string.lib_usb_scanning
                 : photo ? R.string.empty_photos : R.string.empty_videos));
+        if (grid == null) return;
+        // 방금 나온(또는 지난번에 보던) 폴더의 줄로. USB 를 훑는 중이면 나타날 때까지 기다린다.
+        if (freshList) lookForFolder = true;
+        if (!lookForFolder) return;
+        String last = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_LAST_FOLDER + kind.name(), null);
+        for (int i = 0; last != null && i < folders.size(); i++) {
+            if (last.equals(folders.get(i).path)) { bringIntoView(i); lookForFolder = false; break; }
+        }
+        if (!UsbIndex.scanning()) lookForFolder = false;
     }
 
     /**
@@ -600,6 +683,10 @@ public class MainActivity extends Activity {
         }
         folders = all;
     }
+
+    private boolean lookForFolder;
+    /** 마지막으로 그 자리를 맞춰 준 파일. 사진을 넘겨 보다 돌아오면 달라져 있다. */
+    private String placedAt;
 
     private String withScanning(String where) {
         return UsbIndex.scanning() ? where + "  ·  " + getString(R.string.lib_usb_scanning) : where;
@@ -649,8 +736,16 @@ public class MainActivity extends Activity {
         }
         if (lastAt >= 0) markLast(display, lastAt, photo);
         boolean freshView = !sameView();
-        show(display, getString(R.string.empty_folder));
-        if (lastAt >= 0 && freshView && focusRecent == null) list.setSelection(Math.max(0, lastAt - 2));
+        show(display, getString(onUsb && UsbIndex.scanning() ? R.string.lib_usb_scanning : R.string.empty_folder));
+        if (grid != null) {
+            // 새로 연 폴더이거나 그사이 다른 것을 봤으면 그 줄이 보이게 한다.
+            if (lastAt >= 0 && focusRecent == null && (freshView || !lastKey.equals(placedAt))) {
+                bringIntoView(lastAt);
+                placedAt = lastKey;
+            }
+        } else if (lastAt >= 0 && freshView && focusRecent == null) {
+            list.setSelection(Math.max(0, lastAt - 2));
+        }
         if (focusRecent != null) {
             List<String> keys = new ArrayList<>();
             for (MediaLibrary.Item it : items) keys.add(recentKey(it));
@@ -1356,6 +1451,7 @@ public class MainActivity extends Activity {
         usbPath.add(new String[]{UsbLibrary.rootDocId(tree), getString(R.string.usb_root)});
         usbMode = true;
         usbEnteredAt = android.os.SystemClock.elapsedRealtime();
+        savePlace();
         reload();
         // 지금 USB 를 보고 있다는 것과 빼는 법을 처음에 알린다 (경로 줄에도 늘 적혀 있다).
         if (UsbLibrary.removable(tree)) toastLong(R.string.usb_entered);
@@ -1425,23 +1521,29 @@ public class MainActivity extends Activity {
         if (!e.usb()) {
             usbMode = false;
             openFolder = e.folder;
+            savePlace();
             return;
         }
         if (grid != null && e.usbDoc != null && !usbMode) {
             // 헤드셋에서는 USB 의 것도 영상·사진 목록 안에 있다.
             openFolder = UsbIndex.folderOf(e.usbDoc);
+            savePlace();
             return;
         }
         usbMode = true;
         openFolder = null;
         usbEnteredAt = android.os.SystemClock.elapsedRealtime();
         usbTree = Uri.parse(e.usbTree);
-        // 고른 폴더(뿌리)부터 그 파일의 폴더까지. 이 제공자의 문서 ID 는 "볼륨:경로"다.
+        usbPathTo(e.usbDoc);
+    }
+
+    /** 고른 폴더(뿌리)부터 이 폴더까지. 이 제공자의 문서 ID 는 "볼륨:경로"다. */
+    private void usbPathTo(String doc) {
         String root = UsbLibrary.rootDocId(usbTree);
         usbPath.clear();
         usbPath.add(new String[]{root, getString(R.string.usb_root)});
-        if (e.usbDoc == null || !e.usbDoc.startsWith(root)) return;
-        String rest = e.usbDoc.substring(root.length());
+        if (doc == null || !doc.startsWith(root)) return;
+        String rest = doc.substring(root.length());
         String at = root;
         for (String name : rest.split("/")) {
             if (name.isEmpty()) continue;
@@ -1740,6 +1842,7 @@ public class MainActivity extends Activity {
         UsbLibrary.Entry e = usbEntries.get(pos);
         if (e.dir) {
             usbPath.add(new String[]{e.docId, e.name});
+            savePlace();
             reload();
             return;
         }
