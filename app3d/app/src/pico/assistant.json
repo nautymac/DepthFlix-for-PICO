@@ -1,0 +1,26 @@
+{
+  "category": "com.nauty.p3d",
+  "functions": [
+    {"name": "play", "description": "DepthFlix（3D 影音播放器）：继续播放当前已暂停的视频。Resume the paused video in DepthFlix, the 3D video and photo player."},
+    {"name": "pause", "description": "DepthFlix：暂停当前正在播放的视频。Pause the video playing in DepthFlix."},
+    {"name": "seek_by", "description": "DepthFlix：相对当前位置快进或快退。Skip forward or backward in the current video.",
+     "parameters": [{"name": "seconds", "type": "whole", "required": true, "description": "秒数，正数为快进，负数为快退。Seconds; negative goes back."}]},
+    {"name": "seek_to", "description": "DepthFlix：跳转到当前视频的指定时间。Go to a time in the current video.",
+     "parameters": [{"name": "seconds", "type": "whole", "required": true, "description": "从视频开头算起的秒数。Seconds from the start."}]},
+    {"name": "next_photo", "description": "DepthFlix：切换到下一张照片。Show the next photo."},
+    {"name": "previous_photo", "description": "DepthFlix：切换到上一张照片。Show the previous photo."},
+    {"name": "set_3d", "description": "DepthFlix：打开或关闭 3D 效果（2D 视频和照片会转换为 3D）。Turn the 3D effect on or off.",
+     "parameters": [{"name": "on", "type": "flag", "required": true, "description": "true 打开 3D，false 关闭。"}]},
+    {"name": "set_screen_size", "description": "DepthFlix：调整播放画面的大小。Change how large the picture is.",
+     "parameters": [{"name": "size", "type": "text", "required": true, "choices": ["larger", "smaller", "largest", "smallest", "default"], "description": "larger 放大一级，smaller 缩小一级，largest 最大，smallest 最小，default 默认。"}]},
+    {"name": "set_picture_shape", "description": "DepthFlix：设置画面比例或填满屏幕。Set the aspect ratio, or fill the screen.",
+     "parameters": [{"name": "shape", "type": "text", "required": true, "choices": ["auto", "zoom", "stretch", "16:9", "2.40:1", "1.85:1", "4:3"], "description": "auto 自动，zoom 保持比例放大填满，stretch 拉伸填满，其余为固定比例。"}]},
+    {"name": "back_to_list", "description": "DepthFlix：退出播放并返回文件列表。Stop and go back to the list."},
+    {"name": "continue_watching", "description": "DepthFlix：从上次停下的位置继续观看上一次的视频。Open the video watched last, where it was left. 需先打开 DepthFlix 应用。The app has to be open first."},
+    {"name": "show_list", "description": "打开 DepthFlix 的视频列表或照片列表。Open DepthFlix at its videos or photos. 需先打开 DepthFlix 应用。The app has to be open first.",
+     "parameters": [{"name": "kind", "type": "text", "required": false, "choices": ["videos", "photos"], "description": "videos 视频（默认），photos 照片。"}]},
+    {"name": "open_by_name", "description": "在 DepthFlix 中按文件名查找并打开头显或已授权 U 盘上的视频或照片。Find a video or photo by its file name on the headset or an allowed USB drive, and open it in DepthFlix. 需先打开 DepthFlix 应用。The app has to be open first.",
+     "parameters": [{"name": "name", "type": "text", "required": true, "description": "文件名或其中的一部分。The file name or part of it."},
+                    {"name": "kind", "type": "text", "required": false, "choices": ["videos", "photos"], "description": "只找视频或只找照片；不填则先找视频。"}]}
+  ]
+}

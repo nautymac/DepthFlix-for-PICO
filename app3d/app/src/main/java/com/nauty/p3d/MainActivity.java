@@ -395,7 +395,15 @@ public class MainActivity extends Activity {
         handleShareIntent(intent);
     }
 
+    /** 어느 목록을 보일지: "videos" 또는 "photos" (헤드셋의 비서가 부를 때). */
+    static final String EXTRA_SHOW = "show";
+
     private void handleShareIntent(Intent intent) {
+        String show = intent == null ? null : intent.getStringExtra(EXTRA_SHOW);
+        if (show != null && grid != null && hasStoragePermission()) {
+            showKind(show.equals("photos") ? MediaLibrary.Kind.IMAGE : MediaLibrary.Kind.VIDEO);
+            return;
+        }
         if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
         String text = intent.getStringExtra(Intent.EXTRA_TEXT);
         if (text == null) return;

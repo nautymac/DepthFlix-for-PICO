@@ -86,6 +86,15 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
 
     public PicoBackend() {}
 
+    /** 지금 그림을 띄우고 있는 것. 헤드셋의 비서가 시키는 일이 이리로 온다 (PicoActions). */
+    private static PicoBackend active;
+
+    public static PlayerRemote activeRemote() {
+        return active == null || active.screen == null ? null : active.remote;
+    }
+
+    public static PicoScreen activeScreen() { return active == null ? null : active.screen; }
+
     @Override
     public View outputView(Activity a) {
         // 그림과 조작은 입체 화면 창에 있고, 그것이 뜨면 이 창은 사라진다.
@@ -209,6 +218,7 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
     @Override
     public void onDestroy() {
         main.removeCallbacks(fireReady);
+        if (active == this) active = null;
         PicoScreen closing = screen;
         screen = null;
         if (closing != null) {
@@ -304,6 +314,7 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
     @Override
     public boolean takeControls(PlayerRemote remote) {
         this.remote = remote;
+        active = this;
         return true;
     }
 

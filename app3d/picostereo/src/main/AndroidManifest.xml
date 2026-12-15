@@ -21,6 +21,20 @@
             android:name="com.nautymac.picostereo.PicoStereoTestActivity"
             android:exported="true"
             android:label="@string/picostereo_test_title" />
+
+        <!-- What the headset's assistant can have the app do (PicoAssistant). The files are the
+             app's own assets, made by tools/app_functions.py; the schema is AOSP's. -->
+        <service
+            android:name="com.nautymac.picostereo.PicoAssistantService"
+            android:exported="true"
+            android:permission="android.permission.BIND_APP_FUNCTION_SERVICE">
+            <property android:name="android.app.appfunctions" android:value="app_functions.xml" />
+            <property android:name="android.app.appfunctions.schema" android:value="app_functions_schema.xsd" />
+            <property android:name="android.app.appfunctions.v2" android:value="app_functions_v2.xml" />
+            <intent-filter>
+                <action android:name="android.app.appfunctions.AppFunctionService" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

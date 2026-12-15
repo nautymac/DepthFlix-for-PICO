@@ -222,6 +222,28 @@ class PicoScreen internal constructor(
             barUses++
         }
 
+    /**
+     * The same by a word, as the assistant has it: "larger", "smaller", "largest", "smallest"
+     * or "default". False for any other.
+     */
+    fun changeSize(how: String): Boolean {
+        val steps =
+            when (how) {
+                "larger" -> 1
+                "smaller" -> -1
+                "largest" -> 99
+                "smallest" -> -99
+                "default" -> 0
+                else -> return false
+            }
+        if (steps != 0) changeSize(steps)
+        else PicoStereo.runOnMain {
+            wantedWidth = ScreenSize.DEFAULT
+            ScreenSize.save(appContext, wantedWidth)
+        }
+        return true
+    }
+
     /** How large the screen window is, for showing next to [changeSize]. */
     val sizeText: String
         get() = ScreenSize.text(wantedWidth)

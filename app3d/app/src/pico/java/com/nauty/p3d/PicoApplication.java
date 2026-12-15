@@ -10,5 +10,6 @@ public class PicoApplication extends Application {
     public void onCreate() {
         super.onCreate();
         PicoStereo.install(this);
+        PicoActions.register(this);
     }
 }

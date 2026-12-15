@@ -44,6 +44,7 @@ object PicoStereo {
     @JvmStatic
     fun install(app: Application) {
         startWidth = ScreenSize.load(app)
+        PicoAssistant.watch(app)
         app.launch(::picoStereoApp)
         Log.i(TAG, "stereo screen registered")
     }

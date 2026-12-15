@@ -41,6 +41,12 @@ close them.
 Every 3D photo is measured as it opens and placed at a depth that is easy on the eyes. What you set by
 hand is kept for each photo.
 
+## By voice
+
+DepthFlix is registered with the headset's assistant for: play and pause, skipping, next and previous photo, 3D
+on or off, screen size and picture shape, continue watching, opening the lists, and opening a file by its name.
+The assistant is told whether it worked, never a file name. Whether it calls apps of other makers is unconfirmed.
+
 ## Install
 
 There is no release yet. Build it as below, then:

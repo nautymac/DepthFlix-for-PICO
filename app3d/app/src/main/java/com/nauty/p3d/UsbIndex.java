@@ -166,6 +166,17 @@ final class UsbIndex {
         return out;
     }
 
+    /** 드라이브 전체의 이 종류 파일. */
+    static List<MediaLibrary.Item> everything(MediaLibrary.Kind kind) {
+        List<MediaLibrary.Item> out = new ArrayList<>();
+        for (Dir d : dirs) {
+            for (UsbLibrary.Entry e : d.of(kind)) {
+                out.add(new MediaLibrary.Item(e.uri, e.name, folderOf(d.docId)));
+            }
+        }
+        return out;
+    }
+
     /** 이 폴더나 그 아래 어딘가에 볼 것이 있는가. 둘러볼 때 빈 폴더를 숨기는 데 쓴다. */
     static boolean hasMedia(String docId) {
         String under = docId.endsWith(":") ? docId : docId + "/";
