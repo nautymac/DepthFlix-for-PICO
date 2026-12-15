@@ -36,9 +36,14 @@ object PicoStereo {
 
     private val main = Handler(Looper.getMainLooper())
 
+    /** The width the window is registered with; later changes go through [PicoScreen.changeSize]. */
+    internal var startWidth = ScreenSize.DEFAULT
+        private set
+
     /** Registers the screen window with PICO OS. It opens only when [open] is called. */
     @JvmStatic
     fun install(app: Application) {
+        startWidth = ScreenSize.load(app)
         app.launch(::picoStereoApp)
         Log.i(TAG, "stereo screen registered")
     }
@@ -86,9 +91,12 @@ private fun picoStereoApp(scope: SpatialAppScope) =
         WindowContainer(
             id = PicoStereo.CONTAINER_ID,
             form = Form.Planar,
-            // The window is the picture and nothing else, so it is one the viewer takes in
-            // without turning the head. The bar and the panel hang outside its edges.
-            defaultSize = WindowContainerSize(width = 1280.dp, height = 720.dp),
+            // The window is the picture and nothing else. The bar hangs under its edge.
+            defaultSize =
+                WindowContainerSize(
+                    width = PicoStereo.startWidth.dp,
+                    height = (PicoStereo.startWidth * 9 / 16).dp,
+                ),
             defaultResizeRestriction = ContainerResizeRestriction.UniformResizable,
             enableMaterialBackground = false,
             // Where PICO OS opens any window: straight ahead, in front of the app's own one.

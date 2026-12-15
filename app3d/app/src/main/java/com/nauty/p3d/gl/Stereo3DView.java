@@ -14,7 +14,10 @@ import com.nauty.p3d.SourceFormat;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javax.microedition.khronos.egl.EGL10;
 import javax.microedition.khronos.egl.EGLConfig;
+import javax.microedition.khronos.egl.EGLDisplay;
+import javax.microedition.khronos.egl.EGLSurface;
 import javax.microedition.khronos.opengles.GL10;
 
 /**
@@ -59,6 +62,12 @@ public class Stereo3DView extends GLSurfaceView {
     private volatile float        convergence  = 0.0f;
     /** 화면 비 강제값 (0 = 소스 그대로). 레터박스가 거슬리거나 소스 비율이 틀린 경우용. */
     public static final float ASPECT_FILL = -1f;
+
+    /**
+     * 늘리지 않고 채운다: 원래 비율 그대로 키워서 화면을 덮고, 넘치는 위아래(또는 좌우)만
+     * 잘라 낸다. S25 Ultra 판에서 가져왔다.
+     */
+    public static final float ASPECT_ZOOM = -2f;
 
     /**
      * 2D→3D 시어 램프에서 시차가 0 이 되는 세로 위치 (0=위, 1=아래).
@@ -109,13 +118,58 @@ public class Stereo3DView extends GLSurfaceView {
 
     public Stereo3DView(Context c) { this(c, null); }
 
-    public Stereo3DView(Context c, AttributeSet a) {
+    public Stereo3DView(Context c, AttributeSet a) { this(c, a, false); }
+
+    /**
+     * @param windowless 이 뷰가 화면에서 사라져도 계속 그린다. 그림이 외부 타깃으로만 나가고
+     *                   앱의 창은 치워 두는 기기(PICO 헤드셋)용이다.
+     *
+     * GLSurfaceView 의 GL 스레드는 창의 서피스가 없어지면 멈춘다. 그 서피스 대신 1x1 짜리
+     * 보이지 않는 서피스(pbuffer)를 쓰고, 창의 서피스가 없어졌다는 말을 전하지 않으면
+     * ({@link #surfaceDestroyed}) 창이 있든 없든 똑같이 돈다.
+     */
+    public Stereo3DView(Context c, AttributeSet a, boolean windowless) {
         super(c, a);
+        this.windowless = windowless;
         setEGLContextClientVersion(2);
+        if (windowless) {
+            // 기본 선택기는 창에 쓸 수 있는 구성만 본다. 여기서는 pbuffer 로도 쓸 수 있어야 한다
+            // (외부 타깃은 같은 구성으로 창 서피스를 만든다 — ExternalGlTarget).
+            setEGLConfigChooser((egl, display) -> {
+                int[] want = {
+                        EGL10.EGL_SURFACE_TYPE, EGL10.EGL_WINDOW_BIT | EGL10.EGL_PBUFFER_BIT,
+                        EGL10.EGL_RENDERABLE_TYPE, 4 /* EGL_OPENGL_ES2_BIT */,
+                        EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8,
+                        EGL10.EGL_DEPTH_SIZE, 16, EGL10.EGL_NONE };
+                EGLConfig[] got = new EGLConfig[1];
+                int[] n = new int[1];
+                if (!egl.eglChooseConfig(display, want, got, 1, n) || n[0] < 1) {
+                    throw new IllegalStateException("pbuffer 로 쓸 수 있는 EGL 구성이 없다");
+                }
+                return got[0];
+            });
+            setEGLWindowSurfaceFactory(new EGLWindowSurfaceFactory() {
+                @Override public EGLSurface createWindowSurface(EGL10 egl, EGLDisplay display,
+                                                                EGLConfig config, Object window) {
+                    return egl.eglCreatePbufferSurface(display, config,
+                            new int[]{EGL10.EGL_WIDTH, 1, EGL10.EGL_HEIGHT, 1, EGL10.EGL_NONE});
+                }
+                @Override public void destroySurface(EGL10 egl, EGLDisplay display, EGLSurface s) {
+                    egl.eglDestroySurface(display, s);
+                }
+            });
+        }
         setPreserveEGLContextOnPause(true);
         renderer = new Renderer();
         setRenderer(renderer);
         setRenderMode(RENDERMODE_WHEN_DIRTY);
+    }
+
+    private final boolean windowless;
+
+    @Override
+    public void surfaceDestroyed(android.view.SurfaceHolder holder) {
+        if (!windowless) super.surfaceDestroyed(holder);
     }
 
     /**
@@ -532,7 +586,8 @@ public class Stereo3DView extends GLSurfaceView {
 
             float as = sourceAspect(f);
             float dispW, dispH;
-            if (eyeAsp > as) {                        // 상자가 소스보다 옆으로 넓다 -> 좌우 여백
+            boolean zoom = aspectOverride == ASPECT_ZOOM;   // 덮는다: 넘치는 쪽은 가위질로 잘린다
+            if ((eyeAsp > as) != zoom) {              // 상자가 소스보다 옆으로 넓다 -> 좌우 여백
                 dispH = boxH;
                 dispW = boxH * as;
             } else {                                  // 상자가 더 좁다 -> 위아래 여백
@@ -656,7 +711,7 @@ public class Stereo3DView extends GLSurfaceView {
             float[] uv = uvFor(f, true);
             float as = sourceAspect(f);
             float sw, sh;
-            if ((float) surfW / (float) surfH > as) {
+            if (((float) surfW / (float) surfH > as) != (aspectOverride == ASPECT_ZOOM)) {
                 sh = surfH;
                 sw = surfH * as;
             } else {
@@ -696,7 +751,8 @@ public class Stereo3DView extends GLSurfaceView {
 
         private float sourceAspect(SourceFormat f) {
             float o = aspectOverride;
-            if (o == ASPECT_FILL) return (float) surfW / (float) surfH;  // 레터박스 없이 꽉 채움
+            // 레터박스 없이 꽉 채움. 외부 타깃이면 이 뷰는 1x1 이라 눈 상자의 비로 잡아야 한다.
+            if (o == ASPECT_FILL) return eyeDisplayAspect();
             if (o > 0f)           return o;
             return f.displayAspect(videoW, videoH);
         }

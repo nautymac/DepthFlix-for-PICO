@@ -6,13 +6,10 @@ import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
-import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.View;
-import android.widget.FrameLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import com.nauty.p3d.R;
@@ -46,9 +43,10 @@ import java.util.List;
  * 유튜브·스트림처럼 판별을 못 하는 소스는 제목에 3D 표시가 없으면 2D 로 보고 변환기로 보낸다
  * ({@link #onSourceUndetected}).
  *
- * 조작도 그 화면에 있다: 그림 아래의 막대(재생·탐색·목록·설정), 그림 오른쪽의 설정 패널,
- * 그림 위의 안내 문구. 이 앱의 창은 그 뒤에 가려져 있어서, 거기에 무엇을 띄워도 보는 사람은
- * 모른다. 그래서 대화상자와 토스트도 모두 여기로 온다({@link #showChoices}, {@link #showMessage}).
+ * 조작도 그 화면에 있다: 그림 아래의 막대(재생·탐색·목록·설정), 그림이 비켜 준 자리의 설정
+ * 패널, 그림 위의 안내 문구. 이 앱의 창은 그림이 나오는 동안 치워 둔다
+ * ({@link PicoScreen#hideApp}) — 뒤에 남겨 두면 앱이 하나 더 떠 있는 것처럼 보인다. 그래서
+ * 대화상자와 토스트도 모두 여기로 온다({@link #showChoices}, {@link #showMessage}).
  * 막대는 재생 중에 저절로 사라지고 그림을 꼬집으면 다시 나온다.
  *
  * Leia 백엔드와 같은 자리를 차지한다: Stereo3DView 는 GL 스레드를 얻으려고 1x1 로 깔린다 —
@@ -78,6 +76,11 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
     private boolean monoLayout;         // 지금 화면이 모노 한 장을 받아 변환기로 보내는 구성인지
     private boolean converterBroken;    // 변환기가 한 번 실패했다 — 이 재생에서는 다시 청하지 않는다
 
+    /** 2D 를 헤드셋 변환기 대신 우리 GL 의 시어로 만든다. 깊이를 조절할 수 있는 쪽이다. */
+    private boolean appConverts;
+    private static final String PREFS = "p3d";
+    private static final String KEY_APP_CONVERTS = "pico_app_converts";
+
     private boolean  hasSurface;
     private Runnable pendingReady;
 
@@ -85,18 +88,9 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
 
     @Override
     public View outputView(Activity a) {
-        // 그림과 조작은 앞의 입체 화면 창에 있다. 이 창은 그 뒤에 가려지고, 화면을 옆으로
-        // 옮겼을 때나 보이므로 안내 한 줄만 둔다.
-        FrameLayout box = new FrameLayout(a);
+        // 그림과 조작은 입체 화면 창에 있고, 그것이 뜨면 이 창은 사라진다.
+        View box = new View(a);
         box.setBackgroundColor(Color.BLACK);
-        TextView hint = new TextView(a);
-        hint.setText(R.string.pico_player_hint);
-        hint.setTextColor(Color.LTGRAY);
-        hint.setTextSize(18);
-        hint.setGravity(Gravity.CENTER);
-        box.addView(hint, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER));
         return box;
     }
 
@@ -107,12 +101,14 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
         // 소스 판별이 끝나기 전에는 3D 로 가정한다 — 변환기를 미리 올렸다가 뒤집으면
         // 서피스를 두 번 갈아야 한다. 2D 로 판별되면 setMonoSource 가 그때 바꾼다.
         monoLayout = false;
+        appConverts = a.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
+                .getBoolean(KEY_APP_CONVERTS, false);
         screen = PicoStereo.open(a, config(false), this);
     }
 
     /** 2D 소스를 3D 로 보려 하고, 변환기가 아직 멀쩡할 때만 헤드셋 변환기를 쓴다. */
     private boolean wantsConverter() {
-        return known && wantMono && wantThreeD && !converterBroken;
+        return known && wantMono && wantThreeD && !converterBroken && !appConverts;
     }
 
     private PicoScreen.Config config(boolean converter) {
@@ -184,6 +180,28 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
     /** 그림은 입체 화면 창에 있다. 이 창이 초점을 잃어도 재생은 이어진다. */
     @Override public boolean playsWhilePaused() { return screen != null; }
 
+    @Override public boolean drawsWithoutWindow() { return true; }
+
+    @Override public boolean isWindowHidden() { return screen != null && screen.isAppHidden(); }
+
+    /** 두 눈 사이(약 63mm). 그림이 뒤로 이보다 더 벌어지면 눈이 밖으로 돌아가야 한다. */
+    private static final float EYES_M = 0.063f;
+    /** 한도에 조금 못 미치게 둔다. 화면을 멀리 밀면 실제 폭이 더 커지기 때문이다. */
+    private static final float FAR_SHARE = 0.9f;
+
+    @Override
+    public float farLimit() {
+        float width = screen == null ? 0f : screen.getPictureMeters();
+        return EYES_M * FAR_SHARE / (width > 0f ? width : 2.7f);
+    }
+
+    @Override public void onFinishing() { if (screen != null) screen.showApp(); }
+
+    @Override
+    public void onScreenVisible(boolean visible) {
+        if (remote != null) remote.setWatched(visible);
+    }
+
     @Override public void onResume() { }
 
     @Override public void onPause() { }
@@ -218,6 +236,7 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
                 + (monoLayout ? " (모노)" : " (SBS)"));
         main.removeCallbacks(fireReady);
         fireReady.run();
+        if (activity != null && !activity.isFinishing()) screen.hideApp(activity);
     }
 
     @Override
@@ -261,9 +280,9 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
             downX = x;
         } else if (action == MotionEvent.ACTION_UP) {
             float moved = x - downX;
-            if (Math.abs(moved) < SWIPE) {
+            if (Math.abs(moved) < TAP) {
                 screen.toggleBar();
-            } else if (remote.isPhoto()) {
+            } else if (remote.isPhoto() && Math.abs(moved) >= SWIPE) {
                 remote.swipePhoto(moved < 0 ? 1 : -1);   // 왼쪽으로 밀면 다음 장
             }
         }
@@ -274,6 +293,8 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
 
     /** 밀기로 치는 거리. 그림 폭에 대한 비율이다. */
     private static final float SWIPE = 0.06f;
+    /** 이보다 덜 움직인 것만 누르기다. 그 사이, 밀다 만 것은 아무 일도 하지 않는다. */
+    private static final float TAP = 0.02f;
 
     private PlayerRemote remote;
     private float downX;
@@ -306,6 +327,11 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
         return new PicoButton(icon, activity.getString(label), showLabel, click);
     }
 
+    /** 꼬집고 있으면 계속 되풀이하는 버튼. 먼 곳으로 갈 때 쓴다. */
+    private PicoButton repeating(int icon, int label, Runnable click) {
+        return new PicoButton(icon, activity.getString(label), false, click, false, true);
+    }
+
     private void updateBar() {
         List<PicoButton> left = new ArrayList<>();
         List<PicoButton> right = new ArrayList<>();
@@ -318,10 +344,10 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
             right.add(button(PicoIcons.FORWARD, R.string.pico_forward_10, false, () -> remote.skip(300_000L)));
         } else {
             barPlaying = remote.isPlaying();
-            left.add(button(PicoIcons.REWIND, R.string.pico_back_30s, false, () -> remote.skip(-30_000L)));
+            left.add(repeating(PicoIcons.REWIND, R.string.pico_back_30s, () -> remote.skip(-30_000L)));
             left.add(button(barPlaying ? PicoIcons.PAUSE : PicoIcons.PLAY,
                     barPlaying ? R.string.pico_pause : R.string.action_play, false, remote::togglePlay));
-            left.add(button(PicoIcons.FORWARD, R.string.pico_forward_30s, false, () -> remote.skip(30_000L)));
+            left.add(repeating(PicoIcons.FORWARD, R.string.pico_forward_30s, () -> remote.skip(30_000L)));
             right.add(button(PicoIcons.SUBTITLES, R.string.btn_pick_subtitle, false, () -> {
                 settingsShown = false;
                 remote.pickSubtitle();
@@ -352,15 +378,23 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
                 () -> remote.setThreeD(!remote.isThreeD())));
         rows.add(action(R.string.pico_source, remote.sourceFormat().label(activity)
                 + "\n" + remote.sourceOrigin(), this::showSources));
-        // 깊이는 우리 GL 이 2D 를 3D 로 만들 때만 뜻이 있다. 헤드셋 변환기는 강도를 받지 않는다.
-        if (remote.sourceFormat() == SourceFormat.MONO_2D && !monoLayout) {
-            rows.add(stepper(R.string.pico_depth, PlayerRemote.Dial.DEPTH));
+        if (remote.sourceFormat() == SourceFormat.MONO_2D) {
+            rows.add(action(R.string.pico_2d3d, activity.getString(monoLayout
+                    ? R.string.pico_2d3d_headset : R.string.pico_2d3d_app), this::showConverters));
+            // 깊이는 우리 GL 이 2D 를 3D 로 만들 때만 뜻이 있다. 헤드셋 변환기는 강도를 받지 않는다.
+            if (!monoLayout) rows.add(stepper(R.string.pico_depth, PlayerRemote.Dial.DEPTH));
+        } else {
+            rows.add(stepper(R.string.pico_convergence, PlayerRemote.Dial.CONVERGENCE));
+            rows.add(action(R.string.pico_auto_converge, "", remote::autoConverge));
+            rows.add(action(R.string.pico_reset_converge, "", remote::resetConvergence));
+            rows.add(PicoRow.toggle(activity.getString(R.string.pico_swap), remote.isSwapped(),
+                    remote::toggleSwap));
         }
-        rows.add(stepper(R.string.pico_convergence, PlayerRemote.Dial.CONVERGENCE));
-        rows.add(action(R.string.pico_auto_converge, "", remote::autoConverge));
-        rows.add(PicoRow.toggle(activity.getString(R.string.pico_swap), remote.isSwapped(), remote::toggleSwap));
-        rows.add(stepper(R.string.pico_aspect, PlayerRemote.Dial.ASPECT));
-        rows.add(stepper(R.string.pico_aspect_fine, PlayerRemote.Dial.ASPECT_FINE));
+        rows.add(PicoRow.stepper(activity.getString(R.string.pico_size), screen.getSizeText(),
+                () -> resize(-1), () -> resize(1)));
+        String[] aspects = remote.aspectNames();
+        int aspect = remote.aspect();
+        rows.add(action(R.string.pico_aspect, aspect < 0 ? "" : aspects[aspect], this::showAspects));
 
         if (!remote.isPhoto()) {
             rows.add(PicoRow.header(activity.getString(R.string.hdr_subtitle)));
@@ -377,7 +411,48 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
             showSettings();
         }));
         rows.add(action(R.string.btn_delete_file, "", remote::deleteFile));
+        rows.add(PicoRow.header(activity.getString(R.string.pico_status)));
+        rows.add(PicoRow.text(remote.status()));
         screen.showPanel(activity.getString(R.string.pico_settings), rows, null);
+    }
+
+    private void resize(int steps) {
+        screen.changeSize(steps);
+        showSettings();
+    }
+
+    /** 바꾸면 바로 그림에 보이므로 목록에 머문다. 설정으로는 뒤로 가기로 돌아간다. */
+    private void showAspects() {
+        settingsShown = false;
+        List<PicoRow> rows = new ArrayList<>();
+        String[] names = remote.aspectNames();
+        for (int i = 0; i < names.length; i++) {
+            final int at = i;
+            rows.add(PicoRow.option(names[i], i == remote.aspect(), () -> {
+                remote.setAspect(at);
+                showAspects();
+            }));
+        }
+        screen.showPanel(activity.getString(R.string.pico_aspect), rows, this::showSettings);
+    }
+
+    private void showConverters() {
+        settingsShown = false;
+        List<PicoRow> rows = new ArrayList<>();
+        rows.add(PicoRow.option(activity.getString(R.string.pico_2d3d_headset),
+                activity.getString(R.string.pico_2d3d_headset_why), monoLayout, () -> convertWith(false)));
+        rows.add(PicoRow.option(activity.getString(R.string.pico_2d3d_app),
+                activity.getString(R.string.pico_2d3d_app_why), !monoLayout, () -> convertWith(true)));
+        screen.showPanel(activity.getString(R.string.pico_2d3d), rows, this::showSettings);
+    }
+
+    private void convertWith(boolean app) {
+        appConverts = app;
+        converterBroken = false;        // 다시 골랐으면 한 번 더 청해 본다
+        activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
+                .putBoolean(KEY_APP_CONVERTS, app).apply();
+        reconfigure();
+        showSettings();
     }
 
     private void showSources() {

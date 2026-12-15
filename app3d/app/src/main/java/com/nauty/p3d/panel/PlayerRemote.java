@@ -12,13 +12,16 @@ import com.nauty.p3d.SourceFormat;
 public interface PlayerRemote {
 
     /** 한 칸씩 움직이는 값들. 플레이어 설정 패널의 슬라이더와 같은 것이다. */
-    enum Dial { ASPECT, ASPECT_FINE, DEPTH, CONVERGENCE, SUB_SIZE, SUB_POSITION, SUB_DEPTH }
+    enum Dial { DEPTH, CONVERGENCE, SUB_SIZE, SUB_POSITION, SUB_DEPTH }
 
     boolean isPhoto();
     boolean isPlaying();
     long duration();
-    /** 사진의 "3 / 20". 영상이면 null. */
+    /** 사진의 "3 / 20   이름". 영상이면 null. */
     String photoPosition();
+
+    /** 그림이 보는 사람 눈에 보이는가. 안 보이게 되면 재생을 멈춘다. */
+    void setWatched(boolean visible);
 
     void backToList();
     void togglePlay();
@@ -44,6 +47,16 @@ public interface PlayerRemote {
     /** steps 는 -1 또는 +1. */
     void turn(Dial d, int steps);
     void autoConverge();
+    /** 수렴을 손대지 않은 소스 그대로로 되돌린다. */
+    void resetConvergence();
+
+    /** 고를 수 있는 화면 비율의 이름들, 지금 것의 순번(목록에 없으면 -1), 고르기. */
+    String[] aspectNames();
+    int aspect();
+    void setAspect(int index);
+
+    /** 엔진·소스·출력·깊이 등 지금 상태 몇 줄. */
+    String status();
 
     String subtitleName();
     void pickSubtitle();

@@ -145,8 +145,42 @@ final class Recents {
             for (boolean photo : new boolean[]{false, true}) {
                 e.remove(slot(photo, false)).remove(slot(photo, true));
             }
+            for (String k : prefs(c).getAll().keySet()) {
+                if (k.startsWith(FOLDER_LAST) || k.startsWith(FOLDER_LAST_VIDEO)) e.remove(k);
+            }
         }
         e.apply();
+    }
+
+    private static final String FOLDER_LAST = "folder_last:photo:";
+    /** 폴더마다 마지막으로 본 영상 (2026-12-07), 사진과 따로. */
+    private static final String FOLDER_LAST_VIDEO = "folder_last:video:";
+
+    private static String folderSlot(boolean usb, String folder, boolean photo) {
+        return (photo ? FOLDER_LAST : FOLDER_LAST_VIDEO) + (usb ? "usb:" : "dev:") + folder;
+    }
+
+    private static JSONObject folderLast(Context c, boolean usb, String folder, boolean photo) {
+        if (folder == null || !isOn(c)) return null;
+        String s = prefs(c).getString(folderSlot(usb, folder, photo), null);
+        if (s == null) return null;
+        try {
+            return new JSONObject(s);
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
+    /** 이 폴더에서 마지막으로 본 사진 / 영상의 열쇠 (fileKey / usbKey). 없으면 null. */
+    static String folderLastKey(Context c, boolean usb, String folder, boolean photo) {
+        JSONObject o = folderLast(c, usb, folder, photo);
+        return o == null ? null : o.optString("key", null);
+    }
+
+    /** 그것을 본 때 (ms). 없으면 0. */
+    static long folderLastTime(Context c, boolean usb, String folder, boolean photo) {
+        JSONObject o = folderLast(c, usb, folder, photo);
+        return o == null ? 0 : o.optLong("time", 0);
     }
 
     private static String slot(boolean photo, boolean usb) {
@@ -162,7 +196,11 @@ final class Recents {
             if (en.folder != null) o.put("folder", en.folder);
             if (en.usbTree != null) o.put("tree", en.usbTree).put("doc", en.usbDoc);
             if (en.note != null) o.put("note", en.note);
-            prefs(c).edit().putString(slot(en.photo, en.usb()), o.toString()).apply();
+            SharedPreferences.Editor ed = prefs(c).edit().putString(slot(en.photo, en.usb()), o.toString());
+            // 폴더마다 마지막으로 본 사진 / 영상 (2026-12-07): 그 폴더를 다시 열면 그 자리로 간다.
+            String folder = en.usb() ? en.usbDoc : en.folder;
+            if (folder != null) ed.putString(folderSlot(en.usb(), folder, en.photo), o.toString());
+            ed.apply();
         } catch (JSONException ignored) { }
     }
 

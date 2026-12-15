@@ -86,6 +86,27 @@ public interface PanelBackend {
      */
     default boolean playsWhilePaused() { return false; }
 
+    /**
+     * 그림이 다른 창에 나오므로 이 앱의 창을 치워 둘 수 있는 패널이면 true. 우리 GL 은 창이
+     * 없어도 돌게 만들어진다 ({@link Stereo3DView} 의 windowless). GL 뷰를 만들기 전에 불린다.
+     */
+    default boolean drawsWithoutWindow() { return false; }
+
+    /**
+     * 지금 이 앱의 창을 일부러 치워 두었으면 true. 그때의 onStop 은 멈추라는 뜻이 아니다 —
+     * 정말 안 보이게 되면 {@link PlayerRemote#setWatched} 로 알린다.
+     */
+    default boolean isWindowHidden() { return false; }
+
+    /**
+     * 좌우 그림이 뒤쪽으로 얼마나 벌어져도 되는가 (눈 하나의 그림 폭 대비). 0 보다 크면
+     * 플레이어가 3D 사진을 열 때마다 시차를 재서 이 안에 들어오게 놓는다. 큰 화면일수록 작다.
+     */
+    default float farLimit() { return 0f; }
+
+    /** 플레이어가 끝나려 한다. 치워 둔 창이 있으면 도로 부른다. */
+    default void onFinishing() { }
+
     // --- 조작을 그림 곁에 직접 그리는 패널 (PICO 헤드셋) ---
     //
     // 아래는 전부 기본 구현이 "안 한다" 다. 그러면 플레이어가 지금까지처럼 자기 창에

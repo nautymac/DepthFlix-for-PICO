@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pico_screen_closed">The 3D screen was closed, so playback was stopped.</string>
-    <string name="pico_player_hint">The picture and its controls are on the screen in front.</string>
     <string name="pico_list">List</string>
     <string name="pico_settings">Settings</string>
     <string name="pico_previous">Previous</string>
@@ -18,9 +17,16 @@
     <string name="pico_convergence">Nearer or farther</string>
     <string name="pico_swap">Swap left and right eye</string>
     <string name="pico_aspect">Picture shape</string>
-    <string name="pico_aspect_fine">Picture shape, fine</string>
     <string name="pico_sub_position">Subtitle height</string>
     <string name="pico_sub_depth">Bring subtitles forward</string>
     <string name="pico_recent">Show \"continue watching\" in the list</string>
     <string name="pico_auto_converge">Set nearer or farther automatically</string>
+    <string name="pico_2d3d">2D to 3D</string>
+    <string name="pico_2d3d_headset">By the headset</string>
+    <string name="pico_2d3d_headset_why">Uses PICO\u2019s own converter. Its depth cannot be set.</string>
+    <string name="pico_2d3d_app">By the app</string>
+    <string name="pico_2d3d_app_why">Its depth can be set.</string>
+    <string name="pico_reset_converge">Nearer or farther: source as is</string>
+    <string name="pico_status">Status</string>
+    <string name="pico_size">Screen size</string>
 </resources>

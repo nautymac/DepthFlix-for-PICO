@@ -160,6 +160,10 @@ public final class MediaLibrary {
 
     /** 한 폴더의 첫 파일 (목록의 순서 그대로). 폴더 표지를 만드는 데 쓴다. */
     static Item firstIn(Context ctx, Kind kind, String folder) {
+        if (UsbIndex.isUsb(folder)) {
+            List<Item> usb = UsbIndex.items(kind, folder);
+            return usb.isEmpty() ? null : usb.get(0);
+        }
         Cursor c = null;
         try {
             String like = folder.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%";
@@ -248,6 +252,7 @@ public final class MediaLibrary {
      */
     public static String shortPath(Context ctx, String path) {
         if (path == null) return "";
+        if (UsbIndex.isUsb(path)) return UsbIndex.shortPath(ctx, path);
         try {
             String root = android.os.Environment.getExternalStorageDirectory().getAbsolutePath();
             if (path.equals(root)) return ctx.getString(R.string.internal_storage);

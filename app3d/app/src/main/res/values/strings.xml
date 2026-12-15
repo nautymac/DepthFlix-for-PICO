@@ -86,6 +86,9 @@
     <string name="btn_redetect">↺ Back to automatic detection</string>
     <string name="btn_aspect">Aspect: %s</string>
     <string name="aspect_auto">Auto</string>
+    <string name="aspect_zoom">Zoom to fill</string>
+    <string name="folder_last_mark">◀ Last photo</string>
+    <string name="folder_last_mark_video">◀ Last video</string>
     <string name="aspect_fill">Fill screen</string>
     <string name="lbl_aspect_off">Aspect fine-tune (currently automatic)</string>
     <string name="lbl_aspect_on">Aspect fine-tune — %.2f : 1</string>
@@ -172,6 +175,7 @@
     <string name="lib_videos">Videos</string>
     <string name="lib_photos">Photos</string>
     <string name="lib_usb">USB</string>
+    <string name="lib_usb_scanning">Looking through the USB drive…</string>
     <string name="lib_open_url">URL or stream</string>
     <string name="lib_cards">Large cards</string>
     <string name="lib_simple">Simple list</string>

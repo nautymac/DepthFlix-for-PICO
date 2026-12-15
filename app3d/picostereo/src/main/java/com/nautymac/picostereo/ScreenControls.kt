@@ -8,6 +8,8 @@ import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,10 +28,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -48,8 +53,6 @@ import com.pico.spatial.ui.design.Switch
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.foundation.geometry.DpOffset3D
 import com.pico.spatial.ui.foundation.geometry.NormalizedPoint3D
-import com.pico.spatial.ui.foundation.geometry.Rotation3D
-import com.pico.spatial.ui.foundation.geometry.RotationAxis3D
 import com.pico.spatial.ui.foundation.window.Augment
 import com.pico.spatial.ui.foundation.window.AugmentContentAlignment
 import kotlinx.coroutines.delay
@@ -58,8 +61,10 @@ import java.util.Locale
 private const val BAR_HIDE_MS = 8_000L
 private const val MESSAGE_MS = 4_000L
 
-/** How far the panel is turned towards the viewer, who sits in front of the picture. */
-private const val PANEL_TURN_DEGREES = -8f
+/** Held this long, a button starts to repeat; then one more after each of the other two. */
+private const val HOLD_MS = 450L
+private const val REPEAT_STEP_MS = 90L
+private const val REPEAT_JUMP_MS = 450L
 
 /**
  * Everything the viewer uses while watching, hung around the edges of the picture: the bar
@@ -156,8 +161,10 @@ private fun BarButton(button: PicoButton, used: () -> Unit = {}) {
             Text(button.label)
         }
     } else {
+        val hold = if (button.repeats) rememberHold(REPEAT_JUMP_MS, click) else null
         IconButton(
-            onClick = click,
+            onClick = { hold?.click() ?: click() },
+            modifier = hold?.modifier ?: Modifier,
             size = IconButtonDefaults.Regular,
             colors =
                 IconButtonDefaults.iconButtonColors(containerColor = background, contentColor = foreground),
@@ -165,6 +172,52 @@ private fun BarButton(button: PicoButton, used: () -> Unit = {}) {
             Icon(painterResource(button.icon), contentDescription = button.label, modifier = Modifier.size(28.dp))
         }
     }
+}
+
+/** A button that repeats while it is held: [modifier] goes on it, [click] is its click. */
+private class Hold(val modifier: Modifier, private val act: () -> Unit) {
+    /** The held button has already done its work, so letting go of it is not one more click. */
+    var repeated = false
+
+    fun click() {
+        if (repeated) repeated = false else act()
+    }
+}
+
+@Composable
+private fun rememberHold(everyMs: Long, action: () -> Unit): Hold {
+    val current by rememberUpdatedState(action)
+    var held by remember { mutableStateOf(false) }
+    val hold = remember {
+        lateinit var made: Hold
+        val watch =
+            Modifier.pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    made.repeated = false
+                    held = true
+                    try {
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        held = false
+                    }
+                }
+            }
+        made = Hold(watch) { current() }
+        made
+    }
+    LaunchedEffect(held) {
+        if (!held) return@LaunchedEffect
+        delay(HOLD_MS)
+        hold.repeated = true
+        while (true) {
+            current()
+            delay(everyMs)
+        }
+    }
+    return hold
 }
 
 @Composable
@@ -213,22 +266,21 @@ private fun clock(ms: Long): String {
 }
 
 /**
- * The panel stands in front of the picture's right edge, partly over it. Fully beside the
- * picture it would be out of sight: the picture already fills most of what one sees without
- * turning the head. What is left uncovered is enough to judge a change to the 3D by.
+ * The panel stands inside the window, where the picture has left room for it (see
+ * [PictureArea]). Over the picture it would be hard to pick from by eye: the gaze wanders a
+ * little, and past the panel's edge it would be on the picture. Outside the window it would be
+ * out of sight, because the window already fills most of what one sees without turning the head.
  */
 @Composable
 private fun SidePanel(screen: PicoScreen, panel: PicoPanel) {
     Augment(
         anchor = NormalizedPoint3D.RightFront,
         alignment = AugmentContentAlignment.CenterRight,
-        // Far enough forward that its turned-back left edge still clears the picture.
-        offset = DpOffset3D(70.dp, 0.dp, 100.dp),
-        rotation3D = Rotation3D(PANEL_TURN_DEGREES, RotationAxis3D(0f, 1f, 0f), NormalizedPoint3D.Center),
+        offset = DpOffset3D(PictureArea.panelShift(screen.windowWidth), 0.dp, 30.dp),
         cornerRadius = 28.dp,
         focusable = false,
     ) {
-        Column(modifier = Modifier.width(400.dp).padding(16.dp)) {
+        Column(modifier = Modifier.width(PANEL_WIDTH).padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -330,7 +382,8 @@ private fun Stepper(row: PicoRow) {
 
 @Composable
 private fun StepButton(icon: Int, label: String, action: Runnable?) {
-    IconButton(onClick = { action?.run() }, size = IconButtonDefaults.Regular) {
+    val hold = rememberHold(REPEAT_STEP_MS) { action?.run() }
+    IconButton(onClick = { hold.click() }, modifier = hold.modifier, size = IconButtonDefaults.Regular) {
         Icon(painterResource(icon), contentDescription = label, modifier = Modifier.size(24.dp))
     }
 }

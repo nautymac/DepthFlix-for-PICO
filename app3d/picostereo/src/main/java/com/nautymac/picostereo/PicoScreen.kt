@@ -1,5 +1,7 @@
 package com.nautymac.picostereo
 
+import android.app.Activity
+import android.app.ActivityManager
 import android.content.Context
 import android.content.res.Configuration
 import android.provider.Settings
@@ -15,6 +17,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
 import java.lang.ref.WeakReference
 
 /**
@@ -70,6 +73,13 @@ class PicoScreen internal constructor(
 
         /** The viewer closed the screen window. */
         fun onScreenClosed()
+
+        /**
+         * The screen window went out of sight (the headset was taken off, or the viewer went
+         * elsewhere) or came back. An app that had [hideApp] take its own window away learns of
+         * it only here: its activity has been stopped all along.
+         */
+        fun onScreenVisible(visible: Boolean)
 
         /**
          * The headset's 2D-to-3D converter could not start or stopped answering.
@@ -128,6 +138,10 @@ class PicoScreen internal constructor(
     internal var config by mutableStateOf(config)
         private set
 
+    /** Width over height of the picture one eye sees. */
+    internal val aspect: Float
+        get() = if (config.displayAspect > 0f) config.displayAspect else 16f / 9f
+
     /** Eye layout the viewer has picked; starts as the app's. */
     internal var layout by mutableIntStateOf(config.layout)
 
@@ -184,6 +198,40 @@ class PicoScreen internal constructor(
 
     internal var panel by mutableStateOf<PicoPanel?>(null)
         private set
+
+    /** The viewer can resize the window; the panel is placed by its width. */
+    internal var windowWidth by mutableStateOf(ScreenSize.DEFAULT.dp)
+
+    /** The width, in dp, that the window is to have. */
+    internal var wantedWidth by mutableIntStateOf(ScreenSize.load(appContext))
+        private set
+
+    /**
+     * Physical width of the picture one eye sees, in metres, at the distance the window opens
+     * at. Pushed farther away it grows in step. 0 until the window is up.
+     */
+    @Volatile
+    var pictureMeters = 0f
+        internal set
+
+    /** Makes the screen window larger or smaller by [steps], and remembers it for next time. */
+    fun changeSize(steps: Int) =
+        PicoStereo.runOnMain {
+            wantedWidth = ScreenSize.step(wantedWidth.toFloat(), steps)
+            ScreenSize.save(appContext, wantedWidth)
+            barUses++
+        }
+
+    /** How large the screen window is, for showing next to [changeSize]. */
+    val sizeText: String
+        get() = ScreenSize.text(wantedWidth)
+
+    /** The viewer pulled the window's corner; that is the size to come back with. */
+    internal fun resizedByHand(width: Float) {
+        if (kotlin.math.abs(width - wantedWidth) < 8f) return
+        wantedWidth = width.toInt()
+        ScreenSize.save(appContext, wantedWidth)
+    }
 
     /** The view inside the screen window that the on-screen keyboard types into. */
     internal var keyboardView = WeakReference<View>(null)
@@ -258,7 +306,9 @@ class PicoScreen internal constructor(
     fun showTimeText(text: String?) = PicoStereo.runOnMain { timeText = text }
 
     /**
-     * Opens the panel beside the picture, or replaces what it shows.
+     * Opens the panel beside the picture, or replaces what it shows. The picture moves aside
+     * for it, and until it is closed a pinch on the picture closes the panel instead of
+     * reaching [Listener.onTouch].
      *
      * @param onBack leads back to the page before; null on a first page
      */
@@ -328,8 +378,47 @@ class PicoScreen internal constructor(
             generation++
         }
 
+    private var hiddenTask = -1
+
+    /** [hideApp] took the app's own window away, so its activity is stopped without meaning it. */
+    val isAppHidden: Boolean
+        get() = hiddenTask != -1
+
+    /**
+     * Takes the app's own window out of sight for as long as the screen is up. PICO OS keeps it
+     * open behind the screen, where it looks like a second copy of the app.
+     *
+     * [activity] is stopped by this and has to keep working: see [Listener.onScreenVisible].
+     * [close] brings the window back, and so does the viewer closing the screen.
+     */
+    fun hideApp(activity: Activity) {
+        if (detached || isAppHidden) return
+        val task = activity.taskId
+        // Set first: the activity is told to stop before the call returns on some systems.
+        hiddenTask = task
+        if (!activity.moveTaskToBack(true)) hiddenTask = -1
+        Log.i(PicoStereo.TAG, "the app's own window is " + if (isAppHidden) "hidden" else "left as it is")
+    }
+
+    /** Brings back what [hideApp] took away. Main thread; nothing happens if it is in sight. */
+    fun showApp() {
+        val task = hiddenTask
+        if (task == -1) return
+        hiddenTask = -1
+        val manager = appContext.getSystemService(ActivityManager::class.java) ?: return
+        runCatching { manager.appTasks.firstOrNull { it.taskInfo?.taskId == task }?.moveToFront() }
+            .onFailure { Log.w(PicoStereo.TAG, "bringing the app's window back", it) }
+    }
+
+    internal fun windowVisible(visible: Boolean) {
+        if (detached) return
+        runCatching { listener.onScreenVisible(visible) }
+            .onFailure { Log.w(PicoStereo.TAG, "onScreenVisible", it) }
+    }
+
     /** Closes the screen window. The surface is taken away first. */
     fun close() {
+        PicoStereo.runOnMain { showApp() }
         PicoStereo.runOnMain { detached = true }
         PicoStereo.close(appContext, this)
     }
@@ -352,6 +441,7 @@ class PicoScreen internal constructor(
     /** The window is gone, or another owner took it. */
     internal fun detach(notify: Boolean) {
         if (detached) return
+        showApp()
         detached = true
         if (notify) {
             runCatching { listener.onScreenClosed() }

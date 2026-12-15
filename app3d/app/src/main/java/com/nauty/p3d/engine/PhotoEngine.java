@@ -90,7 +90,10 @@ public class PhotoEngine implements VideoEngine {
      * 화면에 필요한 것보다 크게 풀지 않는다. 5120x1440 을 그대로 풀면 29MB 짜리
      * 비트맵이 되는데, 눈 하나가 어차피 1920px 로 줄어들어 보이므로 얻는 것이 없다.
      */
-    private Bitmap decode(Context ctx, Uri uri) {
+    private static Bitmap decode(Context ctx, Uri uri) { return decode(ctx, uri, MAX_WIDTH); }
+
+    /** 화면에 띄우기 전에 좌우 차이를 재 보는 용도로도 쓴다. 그때는 작게 풀면 된다. */
+    public static Bitmap decode(Context ctx, Uri uri, int maxWidth) {
         try {
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
@@ -101,7 +104,7 @@ public class PhotoEngine implements VideoEngine {
 
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inSampleSize = 1;
-            while (bounds.outWidth / o.inSampleSize > MAX_WIDTH) o.inSampleSize *= 2;
+            while (bounds.outWidth / o.inSampleSize > maxWidth) o.inSampleSize *= 2;
             // ARGB_8888 이어야 lockCanvas 로 그릴 때 색이 상하지 않는다.
             o.inPreferredConfig = Bitmap.Config.ARGB_8888;
             // 우리 GL 경로는 sRGB 만 안다. 지정하지 않으면 Display P3 사진(아이폰 기본)이
@@ -115,10 +118,42 @@ public class PhotoEngine implements VideoEngine {
             if (in == null) return null;
             Bitmap b = BitmapFactory.decodeStream(in, null, o);
             in.close();
-            return b;
+            return b == null ? null : upright(ctx, uri, b);
         } catch (Throwable t) {
             Log.w(TAG, "사진 디코딩 실패: " + uri, t);
             return null;
+        }
+    }
+
+    /**
+     * 카메라 사진은 센서의 가로 화소 그대로 저장되고, 어느 쪽이 위인지는 EXIF 에 적혀 있다
+     * (세로로 찍은 사진 = 4000x3000 + "90도 돌려라"). 똑바로 보이게 돌린다.
+     * S25 Ultra 판에서 가져왔다.
+     */
+    private static Bitmap upright(Context ctx, Uri uri, Bitmap b) {
+        int deg = 0;
+        try (InputStream in = ctx.getContentResolver().openInputStream(uri)) {
+            if (in != null) {
+                int o = new android.media.ExifInterface(in).getAttributeInt(
+                        android.media.ExifInterface.TAG_ORIENTATION,
+                        android.media.ExifInterface.ORIENTATION_NORMAL);
+                if (o == android.media.ExifInterface.ORIENTATION_ROTATE_90) deg = 90;
+                else if (o == android.media.ExifInterface.ORIENTATION_ROTATE_180) deg = 180;
+                else if (o == android.media.ExifInterface.ORIENTATION_ROTATE_270) deg = 270;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "EXIF: " + t);
+        }
+        if (deg == 0) return b;
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        m.postRotate(deg);
+        try {
+            Bitmap r = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+            if (r != b) b.recycle();
+            return r;
+        } catch (Throwable t) {
+            Log.w(TAG, "사진 회전 실패", t);
+            return b;
         }
     }
 

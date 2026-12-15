@@ -58,6 +58,20 @@ public final class UsbLibrary {
         return null;
     }
 
+    /**
+     * 이 드라이브에 대해 받아 둔 허락. 드라이브마다 따로라서, 여러 개를 번갈아 꽂아도 전에
+     * 허락한 것은 다시 묻지 않는다. 안의 폴더도 허락받았으면 가장 넓은 것을 준다.
+     */
+    static Uri treeFor(Context ctx, String volume) {
+        Uri best = null;
+        if (volume == null) return null;
+        for (UriPermission p : ctx.getContentResolver().getPersistedUriPermissions()) {
+            if (!p.isReadPermission() || !volume.equals(volumeOf(p.getUri()))) continue;
+            if (best == null || rootDocId(p.getUri()).length() < rootDocId(best).length()) best = p.getUri();
+        }
+        return best;
+    }
+
     /** 폴더 선택 창이 돌려준 트리를 영구 보관한다. */
     public static void saveTree(Context ctx, Uri tree) {
         try {
@@ -97,6 +111,7 @@ public final class UsbLibrary {
     /** 이 트리가 있는 볼륨("1234-ABCD"). 내장 저장소나 다른 제공자면 null — 해제할 것이 없다. */
     public static String volumeOf(Uri tree) {
         if (tree == null || !EXTERNAL.equals(tree.getAuthority())) return null;
+        if (!DocumentsContract.isTreeUri(tree)) return null;
         String id = rootDocId(tree);
         int colon = id.indexOf(':');
         String root = colon < 0 ? id : id.substring(0, colon);

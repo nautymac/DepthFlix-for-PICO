@@ -13,7 +13,8 @@ and right picture to the matching eye. Nothing is captured from the display.
   pixels, not trusted from the file name.
 - Flat video and photos, turned into 3D by the headset's own converter. If that is not available, the
   app makes the 3D itself.
-- Files on the headset, USB drives, SMB shares, DLNA servers and direct video addresses.
+- Files on the headset, USB drives, SMB shares, DLNA servers and direct video addresses. Once a USB drive
+  is allowed, what is in its folders shows up among the videos and photos by itself.
 - Links shared from another app ("Share" → DepthFlix).
 - Subtitles (`.srt`, `.smi`, text tracks inside the file), drawn once for each eye. DTS and AC3 sound.
 
@@ -29,12 +30,16 @@ next one.
 | On the bar | |
 |---|---|
 | List | back to the list |
-| ◀◀ ▶▶ | 30 seconds; for photos, ten pictures |
+| ◀◀ ▶▶ | 30 seconds, again and again while held; for photos, ten pictures |
 | Timeline | drag to any point |
 | Subtitles | pick a file or a track |
-| Settings | 3D on or off, video format, nearer or farther, swap eyes, picture shape, subtitles, sound track |
+| Settings | screen size, picture shape (with fill), 3D on or off, video format, nearer or farther, swap eyes, 2D-to-3D method, subtitles, sound track |
 
-Settings open over the right edge of the picture, so you can watch a change as you make it.
+The picture moves aside for the settings, so you can watch a change as you make it. Pinch the picture to
+close them.
+
+Every 3D photo is measured as it opens and placed at a depth that is easy on the eyes. What you set by
+hand is kept for each photo.
 
 ## Install
 

@@ -84,6 +84,8 @@ public class PlayerActivity extends Activity
     private static final String KEY_SUB_DEPTH = "sub_depth";
     private static final String KEY_ASPECT    = "aspect:";
     private static final String KEY_CONV      = "conv:";
+    /** 수렴을 이 파일에서 손으로 맞춘 적이 있다. 그런 사진은 저절로 맞추지 않는다. */
+    private static final String KEY_CONV_HAND = "conv_hand:";
     /** 사진 뷰어의 좌우반전. 파일별이 아니라 전체 설정 — 한 번 바꾸면 다음에도 그대로다. */
     private static final String KEY_PHOTO_SWAP = "photo_swap";
 
@@ -200,7 +202,7 @@ public class PlayerActivity extends Activity
         // 패널마다 다른 것은 "마지막 한 단계" 뿐이다 (PanelBackend 주석 참고).
         panel = Panel.create(this);
 
-        glView = new Stereo3DView(this);
+        glView = new Stereo3DView(this, null, panel.drawsWithoutWindow());
         glView.setCallback(this);
 
         View panelOut = panel.outputView(this);
@@ -400,20 +402,29 @@ public class PlayerActivity extends Activity
      */
     private void beginPhoto() {
         rememberRecent();
-        SourceFormat saved = loadSavedFormat(mediaKey);
+        final SourceFormat saved = loadSavedFormat(mediaKey);
+        photoDepth = null;
+        // 전에 손으로 맞춘 사진은 그대로 둔다.
+        final boolean fit = panel.farLimit() > 0f
+                && !getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_CONV_HAND + mediaKey, false);
         if (saved != null) {
             manualChoice = true;
             applySourceFormat(saved);
-            formatReady = true;
-            maybeStartPlayback();
-            return;
+            if (!fit) {
+                formatReady = true;
+                maybeStartPlayback();
+                return;
+            }
         }
 
         formatReady = false;
         final Uri uri = pendingUri;
         new Thread(new Runnable() {
             @Override public void run() {
-                final SourceFormat f = StereoDetect.detectImage(PlayerActivity.this, uri);
+                final PhotoFacts facts = photoFacts(uri, saved, fit);
+                final SourceFormat f = facts.format;
+                // 띄우기 전에 잰다. 띄운 뒤에 옮기면 그림이 한 번 튄다.
+                final Disparity.Result depth = fit ? facts.depth : null;
                 ui.post(new Runnable() {
                     @Override public void run() {
                         if (isFinishing()) return;
@@ -422,13 +433,91 @@ public class PlayerActivity extends Activity
                             detected = (f != null);
                             applySourceFormat(f == null ? SourceFormat.MONO_2D : f);
                         }
+                        photoDepth = depth;
+                        fitPhotoDepth();
                         formatReady = true;
                         maybeStartPlayback();
                         refreshLabels();
                     }
                 });
+                if (fit) lookAhead(uri);
             }
         }, "photo-detect").start();
+    }
+
+    /** 사진을 띄우기 전에 알아야 하는 것들. */
+    private static final class PhotoFacts {
+        SourceFormat format;
+        Disparity.Result depth;
+        boolean measured;
+    }
+
+    /** 최근에 본 것과 미리 재 둔 것. 사진은 앞뒤로 오가며 보므로 몇 장은 남겨 둔다. */
+    private final java.util.Map<String, PhotoFacts> photoFacts =
+            new java.util.LinkedHashMap<String, PhotoFacts>(32, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, PhotoFacts> e) {
+                    return size() > 24;
+                }
+            };
+
+    /** 배경 스레드에서. measure 가 아니면 배치만 본다. */
+    private PhotoFacts photoFacts(Uri uri, SourceFormat chosen, boolean measure) {
+        String key = uri + "|" + (chosen == null ? "" : chosen.name());
+        PhotoFacts p;
+        synchronized (photoFacts) { p = photoFacts.get(key); }
+        if (p == null) {
+            p = new PhotoFacts();
+            p.format = chosen != null ? chosen : StereoDetect.detectImage(this, uri);
+        }
+        if (measure && !p.measured) {
+            if (p.format != null && p.format != SourceFormat.MONO_2D) p.depth = measurePhoto(uri, p.format);
+            p.measured = true;
+        }
+        synchronized (photoFacts) { photoFacts.put(key, p); }
+        return p;
+    }
+
+    /** 다음 장을 미리 재 둔다. 재는 데 반 초쯤 걸려서, 넘길 때마다 재면 굼뜨다. */
+    private void lookAhead(Uri shown) {
+        List<MediaLibrary.Item> all = photos;
+        int at = MediaLibrary.indexOf(all, shown);
+        if (at < 0 || all.size() < 2 || shown != pendingUri) return;
+        MediaLibrary.Item next = all.get((at + 1) % all.size());
+        photoFacts(next.uri, loadSavedFormat(next.name), true);
+    }
+
+    /** 이 사진에서 잰 좌우 차이. 못 쟀거나 손으로 맞춘 사진이면 null. */
+    private Disparity.Result photoDepth;
+
+    private Disparity.Result measurePhoto(Uri uri, SourceFormat f) {
+        android.graphics.Bitmap b = com.nauty.p3d.engine.PhotoEngine.decode(this, uri, 2048);
+        if (b == null) return null;
+        try {
+            return Disparity.measure(b, f);
+        } finally {
+            b.recycle();
+        }
+    }
+
+    /**
+     * 사진의 깊이를 눈이 편한 자리에 놓는다 ({@link Disparity.Result#behindScreen}).
+     * 파일에 기억하지 않는다 — 기억하는 것은 사용자가 직접 맞춘 값뿐이다.
+     */
+    private void fitPhotoDepth() {
+        if (photoDepth == null) return;
+        float shift = photoDepth.behindScreen(glView.isSwapLR(), panel.farLimit());
+        setConvergence(shift * eyeWidth(), false);
+        syncConvergenceUi();
+        Log.i(TAG, String.format(Locale.US, "사진 깊이 맞춤: 앞 %+.2f%% 뒤 %+.2f%% (좌우 바꿈 %b) -> %+.2f%%",
+                100 * (glView.isSwapLR() ? -photoDepth.far : photoDepth.near),
+                100 * (glView.isSwapLR() ? -photoDepth.near : photoDepth.far),
+                glView.isSwapLR(), 100 * shift));
+    }
+
+    /** 눈 하나의 그림 폭 (픽셀). 출력면이 아직 없으면 만들어질 크기다. */
+    private int eyeWidth() {
+        int w = glView.eyeWidthPx();
+        return w > 64 ? w : 1920;
     }
 
     /** 목록에서 delta 만큼 떨어진 사진으로 넘어간다. 끝에서는 반대편으로 돈다. */
@@ -460,7 +549,8 @@ public class PlayerActivity extends Activity
         applySavedGeometryPrefs();
         videoFile = resolveMediaFile(pendingUri);
 
-        if (!quiet) {
+        // 조작을 패널이 맡으면 몇 번째와 이름이 막대에 나온다. 그림 위에까지 띄우면 방해다.
+        if (!quiet && !panelHasControls) {
             toast((photoIndex + 1) + " / " + n + "  " + it.name, Toast.LENGTH_SHORT);
         }
         beginPhoto();
@@ -700,6 +790,7 @@ public class PlayerActivity extends Activity
                 if (isPhoto) {
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putBoolean(KEY_PHOTO_SWAP, glView.isSwapLR()).apply();
+                    fitPhotoDepth();
                 }
                 refreshLabels();
             }
@@ -752,7 +843,7 @@ public class PlayerActivity extends Activity
         convLabel = label(convText());
         p.addView(convLabel);
         convSeek = slider(CONV_STEPS, convSliderInit(), new OnValue() {
-            @Override public void set(int v) { setConvergence(v - CONV_MID, true); }
+            @Override public void set(int v) { if (!syncingConv) setConvergence(v - CONV_MID, true); }
         });
         p.addView(convSeek);
 
@@ -1396,7 +1487,20 @@ public class PlayerActivity extends Activity
         @Override public long duration()     { return engine == null ? 0 : engine.getDuration(); }
 
         @Override public String photoPosition() {
-            return isPhoto ? timeText.getText().toString() : null;
+            if (!isPhoto) return null;
+            String name = mediaKey.length() <= 32 ? mediaKey
+                    : mediaKey.substring(0, 18) + "…" + mediaKey.substring(mediaKey.length() - 13);
+            return timeText.getText() + "   " + name;
+        }
+
+        @Override public void setWatched(boolean visible) {
+            if (visible) {
+                glView.onResume();
+            } else {
+                savePositionNow();
+                pausePlayback();
+                refreshLabels();
+            }
         }
 
         @Override public void backToList()         { PlayerActivity.this.backToList(); }
@@ -1436,10 +1540,6 @@ public class PlayerActivity extends Activity
 
         @Override public String dialValue(Dial d) {
             switch (d) {
-                case ASPECT:       return aspectLabel(glView.getAspectOverride());
-                case ASPECT_FINE:
-                    float a = glView.getAspectOverride();
-                    return a > 0f ? String.format(Locale.US, "%.2f : 1", a) : getString(R.string.aspect_auto);
                 case DEPTH:        return depthSeek.getProgress() + "%";
                 case CONVERGENCE:
                     float c = glView.getConvergence();
@@ -1454,11 +1554,9 @@ public class PlayerActivity extends Activity
 
         @Override public void turn(Dial d, int steps) {
             switch (d) {
-                case ASPECT:       cycleAspect(steps); break;
-                case ASPECT_FINE:  move(aspectSeek, 2 * steps); break;
                 case DEPTH:        move(depthSeek, 10 * steps); break;
                 case CONVERGENCE:
-                    setConvergence(glView.getConvergence() + 8 * steps, true);
+                    setConvergence(glView.getConvergence() + 2 * steps, true);
                     syncConvergenceUi();
                     break;
                 case SUB_SIZE:     move(subSizeSeek, 10 * steps); break;
@@ -1471,6 +1569,30 @@ public class PlayerActivity extends Activity
         private void move(SeekBar s, int by) { s.setProgress(s.getProgress() + by); }
 
         @Override public void autoConverge() { PlayerActivity.this.autoConverge(); }
+
+        @Override public void resetConvergence() {
+            convMeasured = null;
+            photoDepth = null;
+            setConvergence(0f, true);
+            syncConvergenceUi();
+        }
+
+        @Override public String[] aspectNames() {
+            String[] names = new String[ASPECTS.length];
+            for (int i = 0; i < names.length; i++) names[i] = aspectLabel(ASPECTS[i]);
+            return names;
+        }
+
+        @Override public int aspect() {
+            for (int i = 0; i < ASPECTS.length; i++) {
+                if (ASPECTS[i] == glView.getAspectOverride()) return i;
+            }
+            return -1;
+        }
+
+        @Override public void setAspect(int index) { applyAspect(ASPECTS[index]); }
+
+        @Override public String status() { return statusText.getText().toString(); }
 
         @Override public String subtitleName() {
             return subtitleName == null ? "" : PlayerActivity.this.subtitleName.getText().toString();
@@ -1559,12 +1681,14 @@ public class PlayerActivity extends Activity
      * 싫을 때 쓰라고 둔다. 자동 판별이 맞으면 손댈 일이 없다.
      */
     private static final float[] ASPECTS = {
-            0f, 16f / 9f, 2.40f, 1.85f, 4f / 3f, Stereo3DView.ASPECT_FILL
+            0f, Stereo3DView.ASPECT_ZOOM, Stereo3DView.ASPECT_FILL,
+            16f / 9f, 2.40f, 1.85f, 4f / 3f
     };
 
     private String aspectLabel(float a) {
         if (a == 0f)                        return getString(R.string.aspect_auto);
         if (a == Stereo3DView.ASPECT_FILL)  return getString(R.string.aspect_fill);
+        if (a == Stereo3DView.ASPECT_ZOOM)  return getString(R.string.aspect_zoom);
         if (Math.abs(a - 16f / 9f)  < 0.01f) return "16:9";
         if (Math.abs(a - 2.40f)     < 0.01f) return "2.40:1";
         if (Math.abs(a - 1.85f)     < 0.01f) return "1.85:1";
@@ -1613,7 +1737,8 @@ public class PlayerActivity extends Activity
         glView.setConvergence(px);
         if (save && mediaKey != null && !mediaKey.isEmpty()) {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putFloat(KEY_CONV + mediaKey, glView.getConvergence()).apply();
+                    .putFloat(KEY_CONV + mediaKey, glView.getConvergence())
+                    .putBoolean(KEY_CONV_HAND + mediaKey, true).apply();
         }
         if (convLabel != null) convLabel.setText(convText());
         refreshLabels();
@@ -1622,8 +1747,13 @@ public class PlayerActivity extends Activity
     /** 저장값을 슬라이더에 반영한다. 사진을 넘길 때마다 값이 바뀐다. */
     private void syncConvergenceUi() {
         if (convLabel != null) convLabel.setText(convText());
-        if (convSeek  != null) convSeek.setProgress(convSliderInit());
+        if (convSeek == null) return;
+        syncingConv = true;         // 값을 보여 주는 것이지 사용자가 맞춘 것이 아니다
+        convSeek.setProgress(convSliderInit());
+        syncingConv = false;
     }
+
+    private boolean syncingConv;
 
     /**
      * 지금 그림의 시차를 재서 수렴을 맞춘다.
@@ -1668,7 +1798,11 @@ public class PlayerActivity extends Activity
                         int mid  = r.medianPx(eyeW);
                         convMeasured = getString(R.string.conv_measured,
                                 near, far, mid, r.samples);
-                        setConvergence(r.centerOnScreen(eyeW), true);
+                        // 재는 것은 파일 그대로다. 좌우를 바꿔 보는 중이면 방향이 반대다.
+                        boolean swapped = glView.isSwapLR();
+                        setConvergence(panel.farLimit() > 0f
+                                ? r.behindScreen(swapped, panel.farLimit()) * eyeW
+                                : swapped ? -r.centerOnScreen(eyeW) : r.centerOnScreen(eyeW), true);
                         syncConvergenceUi();
                         toast(getString(R.string.conv_applied, convMeasured), Toast.LENGTH_LONG);
                     }
@@ -1725,7 +1859,10 @@ public class PlayerActivity extends Activity
         for (int k = 0; k < ASPECTS.length; k++) {
             if (ASPECTS[k] == cur) { i = k; break; }
         }
-        float next = ASPECTS[(i + dir + ASPECTS.length) % ASPECTS.length];
+        applyAspect(ASPECTS[(i + dir + ASPECTS.length) % ASPECTS.length]);
+    }
+
+    private void applyAspect(float next) {
         glView.setAspectOverride(next);
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putFloat(KEY_ASPECT + mediaKey, next).apply();
@@ -2137,6 +2274,12 @@ public class PlayerActivity extends Activity
         backToList();
     }
 
+    @Override
+    public void finish() {
+        if (panel != null) panel.onFinishing();
+        super.finish();
+    }
+
     /** onPause 에서 멈추지 않고 넘어갔다 — 멈출 일은 onStop 이 맡는다 (PanelBackend.playsWhilePaused). */
     private boolean playingWhilePaused = false;
 
@@ -2161,6 +2304,7 @@ public class PlayerActivity extends Activity
     @Override
     protected void onStop() {
         super.onStop();
+        if (panel != null && panel.isWindowHidden()) return;   // 우리가 치운 창이다. 보는 중이다
         if (playingWhilePaused) {
             playingWhilePaused = false;
             savePositionNow();

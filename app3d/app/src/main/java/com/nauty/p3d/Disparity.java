@@ -76,6 +76,23 @@ public final class Disparity {
          * 두 눈이 모으기 편한 범위에 들어온다. 거기서부터는 슬라이더로 취향껏 민다.
          */
         public int centerOnScreen(int eyeW) { return -medianPx(eyeW); }
+
+        /**
+         * 장면 전체를 화면 뒤로 보내는 수렴 보정값 (눈 폭 대비 비율). 헤드셋용.
+         *
+         * 헤드셋의 화면은 태블릿의 열 배쯤 커서 같은 비율의 어긋남이 열 배의 거리가 된다.
+         * 앞으로 나온 만큼 두 눈이 안으로 모여야 하고(눈이 몰린다), 뒤로 간 것이 두 눈
+         * 사이보다 더 벌어지면 눈이 밖으로 벌어져야 한다(불가능하다). 그래서 가장 앞에 있는
+         * 것을 화면에 놓되, 가장 뒤의 것이 farLimit 을 넘지 않게 한다.
+         *
+         * @param swapped  좌우를 바꿔 보는 중. 재는 것은 파일 그대로라 부호가 뒤집힌다.
+         * @param farLimit 뒤로 벌어져도 되는 한도 (눈 폭 대비)
+         */
+        public float behindScreen(boolean swapped, float farLimit) {
+            float front = swapped ? -far : near;      // 시차가 작을수록 앞이다
+            float back  = swapped ? -near : far;
+            return Math.min(-front, farLimit - back);
+        }
     }
 
     private Disparity() {}

@@ -6,6 +6,8 @@ import android.os.Looper
 import android.util.Log
 import android.view.MotionEvent
 import android.view.Surface
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -15,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -22,6 +26,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.VideoComponent
@@ -37,11 +43,19 @@ import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.platform.LengthUnit
 import com.pico.spatial.ui.platform.LocalPhysicalLengthConverter
+import com.pico.spatial.ui.platform.resize.SpatialContainerUtils
+import kotlinx.coroutines.delay
 
 private const val FRONT_OFFSET_METERS = 0.02f
 
 /** How long a released surface is kept alive so a decoder that is still stopping does not hit it. */
 private const val RELEASE_DELAY_MS = 400L
+
+/** How long the picture takes to move aside for the panel, and back. */
+private const val MOVE_MS = 200
+
+/** A pinch this close to the panel was probably meant for the panel. */
+private val PANEL_MARGIN = 48.dp
 
 private fun dimensionMode(screen: PicoScreen): VideoDimensionMode =
     when {
@@ -81,19 +95,28 @@ private fun Modifier.picturePointer(screen: PicoScreen?): Modifier {
     return pointerInput(screen, screen.generation) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            val aspect = if (screen.config.displayAspect > 0f) screen.config.displayAspect else 16f / 9f
-            // The picture is the largest rectangle of its shape that fits, centred.
-            val pictureWidth = minOf(size.width.toFloat(), size.height * aspect)
-            val pictureHeight = pictureWidth / aspect
-            val left = (size.width - pictureWidth) / 2f
-            val top = (size.height - pictureHeight) / 2f
-            fun fractionX(x: Float) = ((x - left) / pictureWidth).coerceIn(0f, 1f)
-            fun fractionY(y: Float) = ((y - top) / pictureHeight).coerceIn(0f, 1f)
+            val panelOpen = screen.panel != null
+            val width = size.width.toFloat()
+            val height = size.height.toFloat()
+            val picture =
+                if (panelOpen) {
+                    PictureArea.besidePanel(
+                        width, height, screen.aspect, PANEL_SPACE.toPx(), TOGETHER.toPx())
+                } else {
+                    PictureArea.whole(width, height, screen.aspect)
+                }
+            fun fractionX(x: Float) = ((x - picture.left) / picture.width).coerceIn(0f, 1f)
+            fun fractionY(y: Float) = ((y - picture.top) / picture.height).coerceIn(0f, 1f)
 
             val start = down.position
-            val inside =
-                start.x in left..(left + pictureWidth) && start.y in top..(top + pictureHeight)
-            if (!inside) return@awaitEachGesture
+            if (!picture.contains(start.x, start.y)) return@awaitEachGesture
+            if (panelOpen) {
+                // While there is a choice to make, the eyes are for the panel alone: a glance
+                // that misses it must not click on something in the picture. A pinch well
+                // inside the picture means the viewer wants to go back to it.
+                if (start.x < picture.left + picture.width - PANEL_MARGIN.toPx()) screen.closePanel()
+                return@awaitEachGesture
+            }
             // A pinch that goes to the PC also says the viewer is done with the bar.
             if (screen.barMode == PicoScreen.BAR_HANDLE) screen.barShown = false
             screen.dispatchTouch(MotionEvent.ACTION_DOWN, fractionX(start.x), fractionY(start.y))
@@ -135,11 +158,12 @@ private class ScreenPipeline(private val context: Context, private val screen: P
     private var panelSurface: Surface? = null
     private var converter: PicoConverter? = null
     private var widthMeters = 1.0f
+    private var shiftMeters = 0.0f
     private var planeZ = 0.0f
     private var started = false
 
     init {
-        val aspect = if (config.displayAspect > 0f) config.displayAspect else 16f / 9f
+        val aspect = screen.aspect
         entity.components[TransformComponent::class.java] = transform
         entity.components[VideoComponent::class.java] =
             VideoComponent(MeshResource.createPlane(1.0f, 1.0f / aspect, 0.0f), material)
@@ -214,8 +238,10 @@ private class ScreenPipeline(private val context: Context, private val screen: P
             .onFailure { Log.w(PicoStereo.TAG, "setDimensionMode", it) }
     }
 
-    fun setWidth(meters: Float) {
-        widthMeters = meters
+    /** How wide the picture is, and how far its middle is to the right of the window's. */
+    fun place(width: Float, shift: Float) {
+        widthMeters = width
+        shiftMeters = shift
         applyTransform()
     }
 
@@ -232,7 +258,7 @@ private class ScreenPipeline(private val context: Context, private val screen: P
     }
 
     private fun applyTransform() {
-        transform.setPosition(Vector3(0f, 0f, planeZ))
+        transform.setPosition(Vector3(shiftMeters, 0f, planeZ))
         transform.setScaleVector(Vector3(widthMeters, widthMeters, 1.0f))
     }
 
@@ -263,16 +289,49 @@ private class ScreenPipeline(private val context: Context, private val screen: P
     }
 }
 
+/** Brings the window to the size asked for, and takes note when the viewer pulls at it. */
+@Composable
+private fun KeepSize(screen: PicoScreen, width: Float) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    LaunchedEffect(screen, screen.wantedWidth) {
+        if (kotlin.math.abs(screen.windowWidth.value - screen.wantedWidth) < 8f) return@LaunchedEffect
+        val w = with(density) { screen.wantedWidth.dp.roundToPx() }
+        val done = SpatialContainerUtils.resizeCurrentWindowContainer(context, w, w * 9 / 16)
+        Log.i(PicoStereo.TAG, "window to ${screen.wantedWidth}dp: $done")
+    }
+    LaunchedEffect(screen, width) {
+        // Longer than the system takes to carry out a size asked for above.
+        delay(1_500)
+        screen.resizedByHand(width)
+    }
+}
+
 @Composable
 private fun StereoPanel(screen: PicoScreen, modifier: Modifier = Modifier) {
     val context = LocalContext.current.applicationContext
     val converter = LocalPhysicalLengthConverter.current
     BoxWithConstraints(modifier = modifier) {
-        val aspect = if (screen.config.displayAspect > 0f) screen.config.displayAspect else 16f / 9f
+        val windowWidth = maxWidth
+        SideEffect { screen.windowWidth = windowWidth }
+        KeepSize(screen, windowWidth.value)
         val areaWidth = converter.dpToLength(maxWidth, LengthUnit.Meters)
         val areaHeight = converter.dpToLength(maxHeight, LengthUnit.Meters)
-        // Largest panel of the picture's shape that fits the area.
-        val panelWidth = minOf(areaWidth, areaHeight * aspect)
+        // The picture makes room for the panel, so that the two never lie over each other.
+        val aside by animateFloatAsState(if (screen.panel != null) 1f else 0f, tween(MOVE_MS))
+        val whole = PictureArea.whole(areaWidth, areaHeight, screen.aspect)
+        val moved =
+            PictureArea.besidePanel(
+                areaWidth,
+                areaHeight,
+                screen.aspect,
+                converter.dpToLength(PANEL_SPACE, LengthUnit.Meters),
+                converter.dpToLength(TOGETHER, LengthUnit.Meters),
+            )
+        SideEffect { screen.pictureMeters = whole.width * ScreenSize.SYSTEM_SCALE }
+        val pictureWidth = whole.width + (moved.width - whole.width) * aside
+        val pictureShift =
+            (moved.left + moved.width / 2f - areaWidth / 2f) * aside
 
         val pipeline = remember { ScreenPipeline(context, screen) }
         DisposableEffect(pipeline) {
@@ -282,7 +341,7 @@ private fun StereoPanel(screen: PicoScreen, modifier: Modifier = Modifier) {
         LaunchedEffect(pipeline, screen.layout, screen.stereoEnabled, screen.converting) {
             pipeline.applyMode()
         }
-        LaunchedEffect(pipeline, panelWidth) { pipeline.setWidth(panelWidth) }
+        LaunchedEffect(pipeline, pictureWidth, pictureShift) { pipeline.place(pictureWidth, pictureShift) }
 
         SpatialView(
             modifier = Modifier.fillMaxSize(),

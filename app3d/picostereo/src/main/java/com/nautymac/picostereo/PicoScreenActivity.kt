@@ -1,8 +1,10 @@
 package com.nautymac.picostereo
 
+import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.WindowManager
 import com.pico.spatial.ui.platform.stub.SpatialStubActivity
 
 /**
@@ -12,6 +14,24 @@ import com.pico.spatial.ui.platform.stub.SpatialStubActivity
  * rather than at the app's own window. They are passed straight on to whoever owns the screen.
  */
 class PicoScreenActivity : SpatialStubActivity() {
+    private var seen = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Watching is not touching anything, and the app's own window may be out of sight.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (seen) ScreenHub.current?.windowVisible(true)
+        seen = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isFinishing && !isChangingConfigurations) ScreenHub.current?.windowVisible(false)
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (ScreenHub.current?.dispatchKey(event) == true) return true

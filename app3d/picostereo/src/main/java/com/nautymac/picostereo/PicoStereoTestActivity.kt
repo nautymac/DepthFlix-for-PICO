@@ -119,6 +119,10 @@ class PicoStereoTestActivity : Activity() {
                         status?.setText(R.string.picostereo_test_intro)
                     }
 
+                    override fun onScreenVisible(visible: Boolean) {
+                        Log.i(PicoStereo.TAG, "self-test: screen visible=$visible")
+                    }
+
                     override fun onConverterFailed(reason: String): Boolean {
                         Log.w(PicoStereo.TAG, "self-test: converter failed: $reason")
                         runOnUiThread {

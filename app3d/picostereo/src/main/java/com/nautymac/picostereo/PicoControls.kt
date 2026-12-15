@@ -6,6 +6,7 @@ package com.nautymac.picostereo
  * @param icon a drawable; see [PicoIcons] for the ones that come with this module
  * @param label what it does. Always read out; drawn next to the icon only if [showLabel]
  * @param selected drawn as switched on
+ * @param repeats held down, it goes on doing the same thing
  */
 class PicoButton
 @JvmOverloads
@@ -15,6 +16,7 @@ constructor(
     @JvmField val showLabel: Boolean,
     @JvmField val onClick: Runnable,
     @JvmField val selected: Boolean = false,
+    @JvmField val repeats: Boolean = false,
 )
 
 /** One line of the panel beside the picture. */
@@ -49,7 +51,12 @@ private constructor(
         /** One of several choices. */
         @JvmStatic
         fun option(label: String, selected: Boolean, onClick: Runnable) =
-            PicoRow(OPTION, label, "", selected, onClick, null)
+            option(label, "", selected, onClick)
+
+        /** One of several choices, with a line under it that says when to pick it. */
+        @JvmStatic
+        fun option(label: String, explanation: String, selected: Boolean, onClick: Runnable) =
+            PicoRow(OPTION, label, explanation, selected, onClick, null)
 
         /** On or off. [onClick] flips it. */
         @JvmStatic

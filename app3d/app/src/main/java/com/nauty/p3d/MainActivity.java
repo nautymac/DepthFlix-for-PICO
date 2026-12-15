@@ -72,8 +72,12 @@ public class MainActivity extends Activity {
     /** 영상 목록이냐 사진 목록이냐. 목록만 갈릴 뿐 여는 화면은 같다. */
     private MediaLibrary.Kind kind = MediaLibrary.Kind.VIDEO;
 
-    /** null 이면 폴더 목록, 아니면 그 폴더의 파일 목록. */
+    /** null 이면 폴더 목록, 아니면 그 폴더의 파일 목록. USB 의 폴더면 {@link UsbIndex} 의 이름이다. */
     private String openFolder = null;
+    /** 폴더가 하나뿐이라 저절로 들어온 것인가. 그사이 폴더가 늘면 폴더 목록으로 되돌린다. */
+    private boolean autoOpened;
+    /** 방금 USB 를 허락했다: 다 훑으면 찾은 것이 있는 쪽(영상·사진)을 보여준다. */
+    private boolean usbJustAllowed;
 
     /**
      * 어댑터는 한 번만 만들고 내용만 갈아 끼운다.
@@ -189,7 +193,7 @@ public class MainActivity extends Activity {
                         reload();
                     }
                 } else if (pos >= 0 && pos < uris.size()) {
-                    open(uris.get(pos), titles.get(pos));
+                    openFromList(uris.get(pos), titles.get(pos));
                 }
             }
         });
@@ -327,7 +331,7 @@ public class MainActivity extends Activity {
         LibraryGrid.select(tabPhotos, !usbMode && kind == MediaLibrary.Kind.IMAGE);
         LibraryGrid.select(tabUsb, usbMode);
         // 폴더가 하나뿐이면 바로 그 안을 보여주므로 돌아갈 곳이 없다.
-        boolean inside = usbMode || (openFolder != null && folders.size() != 1);
+        boolean inside = usbMode || (openFolder != null && !autoOpened);
         backButton.setVisibility(inside ? View.VISIBLE : View.GONE);
     }
 
@@ -339,7 +343,7 @@ public class MainActivity extends Activity {
             openFolder = folders.get(pos).path;
             reload();
         } else if (pos >= 0 && pos < uris.size()) {
-            open(uris.get(pos), titles.get(pos));
+            openFromList(uris.get(pos), titles.get(pos));
         }
     }
 
@@ -433,7 +437,7 @@ public class MainActivity extends Activity {
             reload();
             return;
         }
-        if (openFolder != null) {
+        if (openFolder != null && !autoOpened) {
             openFolder = null;
             reload();
             return;
@@ -455,6 +459,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        UsbIndex.listen(null);
         try {
             unregisterReceiver(mediaWatch);
         } catch (Exception ignored) { }
@@ -471,6 +476,7 @@ public class MainActivity extends Activity {
         media.addAction(Intent.ACTION_MEDIA_BAD_REMOVAL);
         media.addDataScheme("file");
         registerReceiver(mediaWatch, media);
+        if (grid != null) UsbIndex.listen(this::onUsbIndex);
         checkUsbReleased();
         if (!hasStoragePermission()) return;
         reload();
@@ -481,6 +487,7 @@ public class MainActivity extends Activity {
 
     private void reload() {
         boolean photo = (kind == MediaLibrary.Kind.IMAGE);
+        if (grid != null) UsbIndex.update(this);
         showUsbButton();
         showRecent(photo);
         if (usbMode) {
@@ -492,9 +499,39 @@ public class MainActivity extends Activity {
         }
         if (btnMode != null) btnMode.setText(photo ? R.string.mode_videos : R.string.mode_photos);
 
+        showLists(photo);
+    }
+
+    private void showLists(boolean photo) {
+        // 저절로 들어온 폴더와, 뽑힌 USB 의 폴더에서는 나와서 다시 본다.
+        if (autoOpened || (UsbIndex.isUsb(openFolder) && !UsbIndex.active())) openFolder = null;
+        autoOpened = false;
         if (openFolder == null) loadFolders(photo);
         else                    loadFiles(photo);
         updateHeadsetBar();
+    }
+
+    /** USB 를 훑다가 더 찾았거나 다 훑었다. */
+    private void onUsbIndex() {
+        if (isFinishing()) return;
+        if (usbMode) {
+            loadUsb();
+            return;
+        }
+        if (usbJustAllowed && !UsbIndex.scanning()) {
+            usbJustAllowed = false;
+            MediaLibrary.Kind other = kind == MediaLibrary.Kind.VIDEO
+                    ? MediaLibrary.Kind.IMAGE : MediaLibrary.Kind.VIDEO;
+            java.util.Set<String> none = java.util.Collections.emptySet();
+            if (UsbIndex.folders(kind, none).isEmpty() && !UsbIndex.folders(other, none).isEmpty()) {
+                showKind(other);
+                return;
+            }
+        }
+        // 기기의 폴더를 보고 있으면 달라질 것이 없다.
+        if (openFolder == null || autoOpened || UsbIndex.isUsb(openFolder)) {
+            showLists(kind == MediaLibrary.Kind.IMAGE);
+        }
     }
 
     /**
@@ -510,17 +547,20 @@ public class MainActivity extends Activity {
 
     private void loadFolders(boolean photo) {
         folders = MediaLibrary.folders(this, kind);
+        if (grid != null) addUsbFolders();
         titles.clear();
         uris.clear();
 
         // 폴더가 하나뿐이면 한 단계를 아낄 이유가 있다. 눌러 들어갈 곳이 하나뿐이다.
-        if (folders.size() == 1) {
+        if (folders.size() == 1 && !UsbIndex.scanning()) {
             openFolder = folders.get(0).path;
+            autoOpened = true;
             loadFiles(photo);
             return;
         }
 
-        if (grid != null) crumb.setText(photo ? R.string.lib_photo_folders : R.string.lib_video_folders);
+        if (grid != null) crumb.setText(withScanning(getString(
+                photo ? R.string.lib_photo_folders : R.string.lib_video_folders)));
         else crumb.setText(photo ? R.string.crumb_photo_folders : R.string.crumb_video_folders);
         List<String> display = new ArrayList<>();
         rows.clear();
@@ -535,32 +575,77 @@ public class MainActivity extends Activity {
             r.coverOf = f.path;
             rows.add(r);
         }
-        show(display, getString(photo ? R.string.empty_photos : R.string.empty_videos));
+        show(display, getString(UsbIndex.scanning() ? R.string.lib_usb_scanning
+                : photo ? R.string.empty_photos : R.string.empty_videos));
+    }
+
+    /**
+     * 허락받은 USB 의 폴더를 기기 폴더 앞에 넣는다. 안드로이드가 USB 를 색인하는 기기에서도
+     * 그 순서다. 고정한 폴더는 어느 쪽 것이든 맨 위다.
+     */
+    private void addUsbFolders() {
+        List<MediaLibrary.Folder> all = new ArrayList<>();
+        List<MediaLibrary.Folder> usb = UsbIndex.folders(kind, MediaLibrary.favorites(this));
+        for (boolean pinned : new boolean[]{true, false}) {
+            for (MediaLibrary.Folder f : usb)     if (f.favorite == pinned) all.add(f);
+            for (MediaLibrary.Folder f : folders) if (f.favorite == pinned) all.add(f);
+        }
+        folders = all;
+    }
+
+    private String withScanning(String where) {
+        return UsbIndex.scanning() ? where + "  ·  " + getString(R.string.lib_usb_scanning) : where;
+    }
+
+    private void markLast(List<String> display, int at, boolean photo) {
+        String mark = getString(photo ? R.string.folder_last_mark : R.string.folder_last_mark_video);
+        display.set(at, display.get(at) + "   " + mark);
+        LibraryGrid.Row r = rows.get(at);
+        r.detail = r.detail.isEmpty() ? mark : mark + "  ·  " + r.detail;
+    }
+
+    /** 이어보기 기록의 열쇠. USB 의 것은 문서 ID 로, 기기의 것은 경로로 찾는다. */
+    private static String recentKey(MediaLibrary.Item it) {
+        return UsbIndex.isUsb(it.folder)
+                ? Recents.usbKey(android.provider.DocumentsContract.getDocumentId(it.uri))
+                : Recents.fileKey(it.path);
     }
 
     private void loadFiles(boolean photo) {
         titles.clear();
         uris.clear();
-        List<MediaLibrary.Item> items = MediaLibrary.list(this, kind, openFolder);
+        List<MediaLibrary.Item> items = UsbIndex.isUsb(openFolder)
+                ? UsbIndex.items(kind, openFolder) : MediaLibrary.list(this, kind, openFolder);
         List<String> display = new ArrayList<>();
         rows.clear();
         for (MediaLibrary.Item it : items) {
-            rows.add(fileRow(it.name, photo ? "" : Recents.progress(this, Recents.fileKey(it.path), it.name),
-                    it.uri, photo));
+            String key = recentKey(it);
+            rows.add(fileRow(it.name, photo ? "" : Recents.progress(this, key, it.name), it.uri, photo));
             titles.add(it.name);
             uris.add(it.uri);
             // 영상은 이름으로 3D 를 추측해 같이 보여준다. 사진은 그럴 필요가 없다 —
             // 원본 해상도를 정확히 읽을 수 있어서 뷰어가 열면서 바로 판별한다.
             SourceFormat f = photo ? null : SourceFormat.fromName(it.name);
             String line = f == null ? it.name : it.name + "   [" + f.label(this) + "]";
-            display.add(photo ? line : withProgress(line, Recents.fileKey(it.path), it.name));
+            display.add(photo ? line : withProgress(line, key, it.name));
         }
         crumb.setText(getString(grid != null ? R.string.lib_in_folder : R.string.crumb_in_folder,
                 MediaLibrary.shortPath(this, openFolder), items.size()));
+        // 이 폴더에서 마지막으로 본 것: 표시하고, 새로 연 폴더면 그 근처로 간다.
+        boolean onUsb = UsbIndex.isUsb(openFolder);
+        String lastKey = Recents.folderLastKey(this, onUsb,
+                onUsb ? UsbIndex.docIdOf(openFolder) : openFolder, photo);
+        int lastAt = -1;
+        for (int i = 0; lastKey != null && i < items.size(); i++) {
+            if (lastKey.equals(recentKey(items.get(i)))) { lastAt = i; break; }
+        }
+        if (lastAt >= 0) markLast(display, lastAt, photo);
+        boolean freshView = !sameView();
         show(display, getString(R.string.empty_folder));
+        if (lastAt >= 0 && freshView && focusRecent == null) list.setSelection(Math.max(0, lastAt - 2));
         if (focusRecent != null) {
             List<String> keys = new ArrayList<>();
-            for (MediaLibrary.Item it : items) keys.add(Recents.fileKey(it.path));
+            for (MediaLibrary.Item it : items) keys.add(recentKey(it));
             focusOn(keys);
         }
     }
@@ -1228,7 +1313,8 @@ public class MainActivity extends Activity {
      * 꽂은 USB 는 일반 목록에 안 잡혀서(UsbLibrary 주석) 이 길로만 읽힌다.
      */
     private void openUsb(boolean repick) {
-        Uri tree = repick ? null : UsbLibrary.savedTree(this);
+        Uri tree = repick ? null : grid == null ? UsbLibrary.savedTree(this)
+                : UsbLibrary.treeFor(this, UsbLibrary.mountedVolume(this));
         if (tree == null) {
             if (repick) {
                 Toast.makeText(this, R.string.usb_pick_hint, Toast.LENGTH_LONG).show();
@@ -1333,6 +1419,11 @@ public class MainActivity extends Activity {
             openFolder = e.folder;
             return;
         }
+        if (grid != null && e.usbDoc != null && !usbMode) {
+            // 헤드셋에서는 USB 의 것도 영상·사진 목록 안에 있다.
+            openFolder = UsbIndex.folderOf(e.usbDoc);
+            return;
+        }
         usbMode = true;
         openFolder = null;
         usbEnteredAt = android.os.SystemClock.elapsedRealtime();
@@ -1369,7 +1460,7 @@ public class MainActivity extends Activity {
         String where = e.photo ? e.note : Recents.progress(this, e.key, e.title);
         StringBuilder s = new StringBuilder(getString(R.string.recent_row, e.title));
         if (where != null && !where.isEmpty()) s.append("  ·  ").append(where.replace("▸ ", ""));
-        if (e.usb()) s.append("  ·  ").append(getString(ready ? R.string.usb : R.string.recent_usb_away));
+        if (e.usb()) s.append("  ·  ").append(getString(ready ? R.string.usb_root : R.string.recent_usb_away));
 
         TextView t = new TextView(this);
         t.setText(s);
@@ -1482,6 +1573,7 @@ public class MainActivity extends Activity {
     }
 
     private void openReleaseScreen(Uri tree) {
+        UsbIndex.stop();
         usbReleasing = tree;
         Intent files = UsbLibrary.myFilesIntent(this, tree);
         if (files != null) {
@@ -1531,7 +1623,18 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, result, data);
         if (req != REQ_USB || result != RESULT_OK || data == null || data.getData() == null) return;
         UsbLibrary.saveTree(this, data.getData());
-        enterUsb(data.getData());
+        if (grid == null) {
+            enterUsb(data.getData());
+            return;
+        }
+        // 헤드셋: 허락을 받았으니 훑어서 영상·사진 쪽에 바로 보여준다. 폴더째 둘러보는 것은
+        // USB 를 다시 누르면 된다.
+        if (UsbLibrary.treeFor(this, UsbLibrary.mountedVolume(this)) == null) {
+            toastLong(R.string.usb_pick_hint);      // 다른 저장소를 골랐다
+            return;
+        }
+        usbJustAllowed = true;
+        showKind(kind);
     }
 
     /** 지금 USB 폴더의 내용. 드라이브가 느릴 수 있어 따로 읽는다. */
@@ -1557,6 +1660,10 @@ public class MainActivity extends Activity {
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (seq != usbLoadSeq || !usbMode) return;
+                        // 볼 것이 없는 폴더는 숨긴다. 훑는 중에는 찾은 것부터 나온다.
+                        if (grid != null && UsbIndex.active()) {
+                            entries.removeIf(e -> e.dir && !UsbIndex.hasMedia(e.docId));
+                        }
                         usbEntries = entries;
                         titles.clear();
                         uris.clear();
@@ -1581,12 +1688,33 @@ public class MainActivity extends Activity {
                                         : withProgress(line, Recents.usbKey(e.docId), e.name));
                             }
                         }
-                        crumb.setText(getString(crumbRes, crumbText, files));
+                        // 이 폴더에서 마지막으로 본 사진과 영상. 여기는 둘이 함께 있으므로 둘 다
+                        // 표시하고, 더 나중에 본 쪽으로 간다.
+                        String photoKey = Recents.folderLastKey(MainActivity.this, true, here[0], true);
+                        String videoKey = Recents.folderLastKey(MainActivity.this, true, here[0], false);
+                        int photoAt = -1, videoAt = -1;
+                        for (int i = 0; i < entries.size(); i++) {
+                            if (entries.get(i).dir) continue;
+                            String k = Recents.usbKey(entries.get(i).docId);
+                            if (photoAt < 0 && k.equals(photoKey)) photoAt = i;
+                            if (videoAt < 0 && k.equals(videoKey)) videoAt = i;
+                        }
+                        if (photoAt >= 0) markLast(display, photoAt, true);
+                        if (videoAt >= 0) markLast(display, videoAt, false);
+                        boolean videoLater = videoAt >= 0 && (photoAt < 0
+                                || Recents.folderLastTime(MainActivity.this, true, here[0], false)
+                                > Recents.folderLastTime(MainActivity.this, true, here[0], true));
+                        int lastAt = videoLater ? videoAt : photoAt;
+                        crumb.setText(grid == null ? getString(crumbRes, crumbText, files)
+                                : withScanning(getString(crumbRes, crumbText, files)));
                         openFolder = null;
-                        show(display, getString(R.string.usb_empty));
+                        show(display, getString(grid != null && UsbIndex.scanning()
+                                ? R.string.lib_usb_scanning : R.string.usb_empty));
                         // 다른 USB 폴더로 옮겼으면 맨 위부터. 플레이어에서 돌아온 같은
                         // 폴더면 보던 자리 그대로 (show 의 sameView 는 USB 폴더를 모른다).
-                        if (!here[0].equals(usbShownDoc)) list.setSelection(0);
+                        if (!here[0].equals(usbShownDoc)) {
+                            list.setSelection(lastAt >= 0 && focusRecent == null ? Math.max(0, lastAt - 2) : 0);
+                        }
                         usbShownDoc = here[0];
                         if (focusRecent != null) {
                             List<String> keys = new ArrayList<>();
@@ -1619,12 +1747,33 @@ public class MainActivity extends Activity {
 
     private void open(Uri uri, String title) { open(uri, title, null); }
 
+    /**
+     * 링크·유튜브·DLNA·SMB 처럼 목록 밖에서 여는 것. 목록이 사진 쪽에 있어도 영상은 영상으로
+     * 연다 — 사진인지는 이름으로만 본다.
+     */
     private void open(Uri uri, String title, String subtitlePath) {
         Intent i = new Intent(this, PlayerActivity.class);
         i.setData(uri);
         i.putExtra(PlayerActivity.EXTRA_TITLE, title);
         if (subtitlePath != null) i.putExtra(PlayerActivity.EXTRA_SUBTITLE_PATH, subtitlePath);
-        if (kind == MediaLibrary.Kind.IMAGE) {
+        else if (MediaLibrary.isPhotoName(title) || MediaLibrary.isPhotoName(uri.getLastPathSegment())) {
+            i.putExtra(PlayerActivity.EXTRA_PHOTO, true);
+        }
+        startActivity(i);
+    }
+
+    /** 영상·사진 목록에서 고른 것. 이전/다음과 자막은 그 폴더 안에서 찾는다. */
+    private void openFromList(Uri uri, String title) {
+        Intent i = new Intent(this, PlayerActivity.class);
+        i.setData(uri);
+        i.putExtra(PlayerActivity.EXTRA_TITLE, title);
+        Uri usb = UsbIndex.tree();
+        if (UsbIndex.isUsb(openFolder) && usb != null && usb.getAuthority().equals(uri.getAuthority())) {
+            // 사진은 이전/다음을, 영상은 옆의 자막을 이 USB 폴더 안에서 찾는다.
+            i.putExtra(PlayerActivity.EXTRA_USB_TREE, usb.toString());
+            i.putExtra(PlayerActivity.EXTRA_USB_DOC, UsbIndex.docIdOf(openFolder));
+            if (kind == MediaLibrary.Kind.IMAGE) i.putExtra(PlayerActivity.EXTRA_PHOTO, true);
+        } else if (kind == MediaLibrary.Kind.IMAGE) {
             i.putExtra(PlayerActivity.EXTRA_PHOTO, true);
             // 이전/다음은 지금 보고 있는 폴더 안에서만 돈다.
             i.putExtra(PlayerActivity.EXTRA_FOLDER, openFolder);

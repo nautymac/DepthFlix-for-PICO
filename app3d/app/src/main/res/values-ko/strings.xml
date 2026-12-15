@@ -84,6 +84,9 @@
     <string name="btn_redetect">↺ 자동 판별로 되돌리기</string>
     <string name="btn_aspect">화면 비: %s</string>
     <string name="aspect_auto">자동</string>
+    <string name="aspect_zoom">확대해서 채우기</string>
+    <string name="folder_last_mark">◀ 마지막으로 본 사진</string>
+    <string name="folder_last_mark_video">◀ 마지막으로 본 영상</string>
     <string name="aspect_fill">꽉 채우기</string>
     <string name="lbl_aspect_off">화면 비 미세조정 (지금은 자동)</string>
     <string name="lbl_aspect_on">화면 비 미세조정 — %.2f : 1</string>
@@ -170,6 +173,7 @@
     <string name="lib_videos">영상</string>
     <string name="lib_photos">사진</string>
     <string name="lib_usb">USB</string>
+    <string name="lib_usb_scanning">USB에서 찾는 중…</string>
     <string name="lib_open_url">URL · 스트리밍</string>
     <string name="lib_cards">큰 카드</string>
     <string name="lib_simple">간단히</string>
