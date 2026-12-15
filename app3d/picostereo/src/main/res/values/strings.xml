@@ -5,6 +5,7 @@
     <string name="picostereo_menu">Menu</string>
     <string name="picostereo_less">Less</string>
     <string name="picostereo_more">More</string>
+    <string name="picostereo_physical_keyboard">A physical keyboard is connected, so the on-screen one stays away. Type on the physical one.</string>
     <string name="picostereo_converting">2D to 3D: the headset is converting the picture.</string>
     <string name="picostereo_converter_unavailable">The headset\'s 2D to 3D converter is not available. Showing the picture flat.</string>
     <string name="picostereo_converter_stalled">The headset\'s 2D to 3D converter stopped answering.</string>

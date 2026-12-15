@@ -181,4 +181,16 @@
     <string name="lib_pin">위로 고정</string>
     <string name="lib_unpin">고정 해제</string>
     <string name="lib_forget">이어보기에서 지우기</string>
+    <string name="photo_open_failed">사진을 열지 못했습니다</string>
+    <string name="yt_quality_auto">자동 (최고화질)</string>
+    <string name="yt_caption_auto">%s (자동 생성)</string>
+    <string name="dlna_err_name">기기 이름을 읽지 못했습니다</string>
+    <string name="dlna_err_description">기기 정보를 읽지 못했습니다</string>
+    <string name="dlna_err_no_service">이 기기는 미디어 목록을 공유하지 않습니다</string>
+    <string name="dlna_err_url">잘못된 주소: %s</string>
+    <string name="dlna_err_no_list">서버 응답에 목록이 없습니다</string>
+    <string name="dlna_err_list">서버가 보낸 목록을 읽지 못했습니다</string>
+    <string name="dlna_err_status">서버 응답 %1$d: %2$s</string>
+    <string name="smb_err_shares">공유 폴더 목록을 받지 못했습니다: %s</string>
+    <string name="smb_err_list">읽지 못했습니다: %s</string>
 </resources>

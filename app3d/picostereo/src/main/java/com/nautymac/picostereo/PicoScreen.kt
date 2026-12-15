@@ -1,6 +1,8 @@
 package com.nautymac.picostereo
 
 import android.content.Context
+import android.content.res.Configuration
+import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -282,8 +284,31 @@ class PicoScreen internal constructor(
         if (view.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true) {
             input.hideSoftInputFromWindow(view.windowToken, 0)
         } else {
+            if (physicalKeyboardHidesKeys(view.context)) {
+                showMessage(view.context.getString(R.string.picostereo_physical_keyboard))
+            }
+            // Still asked for: with a physical keyboard it composes what is typed there.
             view.requestFocus()
             input.showSoftInput(view, 0)
+        }
+    }
+
+    /**
+     * With a physical keyboard connected the system keeps the on-screen keys away unless its own
+     * setting says otherwise, and an app cannot overrule that. The button would seem dead.
+     */
+    private fun physicalKeyboardHidesKeys(context: Context): Boolean {
+        val now = context.resources.configuration
+        if (now.keyboard == Configuration.KEYBOARD_NOKEYS ||
+            now.hardKeyboardHidden != Configuration.HARDKEYBOARDHIDDEN_NO
+        ) {
+            return false
+        }
+        return try {
+            Settings.Secure.getInt(context.contentResolver, "show_ime_with_hard_keyboard", 0) == 0
+        } catch (e: SecurityException) {
+            Log.w(PicoStereo.TAG, "cannot tell if the on-screen keyboard is allowed", e)
+            false
         }
     }
 

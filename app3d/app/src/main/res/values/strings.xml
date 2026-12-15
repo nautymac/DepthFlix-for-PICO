@@ -183,4 +183,16 @@
     <string name="lib_pin">Pin to top</string>
     <string name="lib_unpin">Unpin</string>
     <string name="lib_forget">Remove from continue watching</string>
+    <string name="photo_open_failed">the photo could not be opened</string>
+    <string name="yt_quality_auto">Auto (best quality)</string>
+    <string name="yt_caption_auto">%s (auto-generated)</string>
+    <string name="dlna_err_name">the device did not give its name</string>
+    <string name="dlna_err_description">the device description could not be read</string>
+    <string name="dlna_err_no_service">this device does not share a media list</string>
+    <string name="dlna_err_url">wrong address: %s</string>
+    <string name="dlna_err_no_list">the server sent an answer without a list</string>
+    <string name="dlna_err_list">the list from the server could not be read</string>
+    <string name="dlna_err_status">the server answered %1$d: %2$s</string>
+    <string name="smb_err_shares">the shared folders of %s could not be listed</string>
+    <string name="smb_err_list">%s could not be read</string>
 </resources>

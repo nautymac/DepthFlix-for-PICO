@@ -1,5 +1,7 @@
 package com.nauty.p3d.net;
 
+import com.nauty.p3d.R;
+
 import android.content.Context;
 import android.net.Uri;
 
@@ -244,7 +246,7 @@ public final class YouTube {
         List<Quality> all = new ArrayList<>();
         if (!defaultByHeight.isEmpty()) {
             Quality top = defaultByHeight.firstEntry().getValue();
-            all.add(new Quality("자동 (최고화질)", top.url, top.audioUrl));
+            all.add(new Quality(appContext.getString(R.string.yt_quality_auto), top.url, top.audioUrl));
         }
         all.addAll(defaultByHeight.values());
         return all;
@@ -427,7 +429,8 @@ public final class YouTube {
             if (!seen.add(base)) continue;   // 같은 언어를 다른 변형으로 이미 넣었다
             String url = vttUrlIn(langs.get(rawCode));
             if (url == null) { seen.remove(base); continue; }
-            String label = languageName(base) + (auto ? " (자동 생성)" : "");
+            String label = auto
+                    ? appContext.getString(R.string.yt_caption_auto, languageName(base)) : languageName(base);
             out.add(new RawCaption(base, label, url));
         }
     }

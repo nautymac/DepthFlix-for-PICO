@@ -2,6 +2,7 @@ package com.nautymac.picostereo
 
 import android.content.Context
 import android.text.InputType
+import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
@@ -339,7 +340,8 @@ private fun Messages(screen: PicoScreen) {
     val message = screen.message
     LaunchedEffect(screen.messageCount) {
         if (screen.message != null) {
-            delay(MESSAGE_MS)
+            val length = screen.message?.length ?: 0
+            delay((MESSAGE_MS + (length - 20).coerceAtLeast(0) * 60L).coerceAtMost(10_000L))
             screen.clearMessage()
         }
     }
@@ -397,16 +399,69 @@ private class KeyboardView(context: Context, private val screen: PicoScreen) : V
 
     override fun onCheckIsTextEditor() = true
 
-    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
-        outAttrs.inputType = InputType.TYPE_CLASS_TEXT
-        outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
-        return object : BaseInputConnection(this, false) {
-            override fun commitText(text: CharSequence, newCursorPosition: Int) =
-                screen.dispatchText(text) || super.commitText(text, newCursorPosition)
+    /** This view may sit in a window of its own, so its keys do not pass the activity. */
+    override fun dispatchKeyEvent(event: KeyEvent) =
+        screen.dispatchKey(event) || super.dispatchKeyEvent(event)
 
-            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int) =
-                screen.dispatchDeleteText(beforeLength) ||
-                    super.deleteSurroundingText(beforeLength, afterLength)
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
+        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+        return LiveConnection(this, screen)
+    }
+}
+
+/** Passes on what is typed while it is being typed; see [LiveText]. */
+private class LiveConnection(view: View, private val screen: PicoScreen) :
+    BaseInputConnection(view, false) {
+    private val live = LiveText(::erase, ::type)
+
+    override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
+        live.compose(text.toString())
+        return true
+    }
+
+    override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+        live.commit(text.toString())
+        return true
+    }
+
+    override fun finishComposingText(): Boolean {
+        live.finish()
+        return true
+    }
+
+    /** The text already passed on cannot be opened again. */
+    override fun setComposingRegion(start: Int, end: Int) = true
+
+    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+        erase(beforeLength)
+        return true
+    }
+
+    override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean {
+        erase(beforeLength)
+        return true
+    }
+
+    /** Enter, delete and the like, and every character that goes as a key press. */
+    override fun sendKeyEvent(event: KeyEvent) = screen.dispatchKey(event) || super.sendKeyEvent(event)
+
+    private fun erase(count: Int) {
+        if (count <= 0 || screen.dispatchDeleteText(count)) return
+        repeat(count) {
+            sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+            sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
+        }
+    }
+
+    /** As text if the app takes text, else as key presses, one character at a time. */
+    private fun type(text: String) {
+        if (text.isEmpty() || screen.dispatchText(text)) return
+        var at = 0
+        while (at < text.length) {
+            val end = text.offsetByCodePoints(at, 1)
+            super.commitText(text.substring(at, end), 1)
+            at = end
         }
     }
 }

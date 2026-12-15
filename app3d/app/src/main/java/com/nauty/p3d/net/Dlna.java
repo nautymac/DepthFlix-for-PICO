@@ -1,5 +1,7 @@
 package com.nauty.p3d.net;
 
+import com.nauty.p3d.R;
+
 import android.util.Xml;
 
 import org.xmlpull.v1.XmlPullParser;
@@ -75,7 +77,7 @@ public final class Dlna {
                 ev = p.next();
             }
         } catch (Exception e) {
-            throw new IOException("friendlyName 을 못 읽었습니다", e);
+            throw new NetException(R.string.dlna_err_name, e);
         }
         return null;
     }
@@ -106,9 +108,9 @@ public final class Dlna {
         } catch (IOException e) {
             throw e;
         } catch (Exception e) {
-            throw new IOException("description.xml 파싱 실패", e);
+            throw new NetException(R.string.dlna_err_description, e);
         }
-        throw new IOException("이 기기에서 ContentDirectory 서비스를 찾지 못했습니다");
+        throw new NetException(R.string.dlna_err_no_service, null);
     }
 
     /** URL 에서 scheme://host:port 만 뽑는다 — 상대 controlURL 을 절대 경로로 바꿀 기준. */
@@ -118,7 +120,7 @@ public final class Dlna {
             int port = u.getPort();
             return u.getProtocol() + "://" + u.getHost() + (port >= 0 ? ":" + port : "");
         } catch (Exception e) {
-            throw new IOException("잘못된 URL: " + url, e);
+            throw new NetException(R.string.dlna_err_url, e, url);
         }
     }
 
@@ -139,7 +141,7 @@ public final class Dlna {
 
         // SOAP 응답 안의 <Result> 는 DIDL-Lite XML 이 다시 이스케이프돼 들어 있다.
         String didl = extractTag(resp, "Result");
-        if (didl == null) throw new IOException("Browse 응답에 Result 가 없습니다");
+        if (didl == null) throw new NetException(R.string.dlna_err_no_list, null);
         return parseDidl(unescapeXml(didl));
     }
 
@@ -185,7 +187,7 @@ public final class Dlna {
         } catch (IOException e) {
             throw e;
         } catch (Exception e) {
-            throw new IOException("DIDL 파싱 실패", e);
+            throw new NetException(R.string.dlna_err_list, e);
         }
         return out;
     }
@@ -220,7 +222,7 @@ public final class Dlna {
             int code = c.getResponseCode();
             InputStream in = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
             String resp = readAll(in);
-            if (code < 200 || code >= 300) throw new IOException("DLNA 서버 응답 " + code + ": " + resp);
+            if (code < 200 || code >= 300) throw new NetException(R.string.dlna_err_status, null, code, resp);
             return resp;
         } finally {
             c.disconnect();

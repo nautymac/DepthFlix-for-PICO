@@ -1,5 +1,7 @@
 package com.nauty.p3d.engine;
 
+import com.nauty.p3d.R;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -66,7 +68,7 @@ public class PhotoEngine implements VideoEngine {
 
         bitmap = decode(ctx, uri);
         if (bitmap == null) {
-            if (l != null) l.onError("사진을 열지 못했습니다");
+            if (l != null) l.onError(ctx.getString(R.string.photo_open_failed));
             return;
         }
         int w = bitmap.getWidth(), h = bitmap.getHeight();

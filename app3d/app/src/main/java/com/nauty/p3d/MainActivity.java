@@ -25,6 +25,7 @@ import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.nauty.p3d.net.NetException;
 import com.nauty.p3d.net.Dlna;
 import com.nauty.p3d.net.SmbBrowser;
 import com.nauty.p3d.net.SmbCredentials;
@@ -999,7 +1000,7 @@ public class MainActivity extends Activity {
     }
 
     private void dlnaFailed(Exception e) {
-        Toast.makeText(this, getString(R.string.dlna_failed, String.valueOf(e.getMessage())),
+        Toast.makeText(this, getString(R.string.dlna_failed, NetException.reason(this, e)),
                 Toast.LENGTH_LONG).show();
     }
 
@@ -1129,7 +1130,8 @@ public class MainActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
                             Toast.makeText(MainActivity.this,
-                                    getString(R.string.smb_failed, String.valueOf(e.getMessage())),
+                                    getString(R.string.smb_failed,
+                                            NetException.reason(MainActivity.this, e)),
                                     Toast.LENGTH_LONG).show();
                         }
                     });
@@ -1182,7 +1184,8 @@ public class MainActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
                             Toast.makeText(MainActivity.this,
-                                    getString(R.string.smb_failed, String.valueOf(e.getMessage())),
+                                    getString(R.string.smb_failed,
+                                            NetException.reason(MainActivity.this, e)),
                                     Toast.LENGTH_LONG).show();
                         }
                     });

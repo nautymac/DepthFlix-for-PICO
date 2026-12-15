@@ -1,5 +1,7 @@
 package com.nauty.p3d.net;
 
+import com.nauty.p3d.R;
+
 import com.hierynomus.msfscc.FileAttributes;
 import com.hierynomus.msfscc.fileinformation.FileIdBothDirectoryInformation;
 import com.hierynomus.smbj.SMBClient;
@@ -58,7 +60,7 @@ public final class SmbBrowser {
         } catch (IOException e) {
             throw e;
         } catch (Exception e) {
-            throw new IOException("공유 목록을 못 받았습니다: " + host, e);
+            throw new NetException(R.string.smb_err_shares, e, host);
         } finally {
             if (client != null) client.close();
         }
@@ -89,7 +91,7 @@ public final class SmbBrowser {
         } catch (IOException e) {
             throw e;
         } catch (Exception e) {
-            throw new IOException("SMB 목록 읽기 실패: " + host + "/" + share + "/" + path, e);
+            throw new NetException(R.string.smb_err_list, e, host + "/" + share + "/" + path);
         } finally {
             if (client != null) client.close();
         }
