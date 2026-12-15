@@ -1,7 +1,11 @@
 package com.nautymac.picostereo
 
+import android.app.Activity
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.content.Intent
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -33,6 +37,7 @@ object PicoStereo {
     internal const val TAG = "PicoStereo"
     internal const val CONTAINER_ID = "PicoStereoScreen"
     private const val CONTAINER_TAG = "screen"
+    private const val REPLACE_MS = 900L
 
     private val main = Handler(Looper.getMainLooper())
 
@@ -46,6 +51,7 @@ object PicoStereo {
         startWidth = ScreenSize.load(app)
         PicoAssistant.watch(app)
         app.launch(::picoStereoApp)
+        app.registerActivityLifecycleCallbacks(OwnWindows)
         Log.i(TAG, "stereo screen registered")
     }
 
@@ -63,7 +69,7 @@ object PicoStereo {
         }
         ScreenHub.current = screen
         Log.i(TAG, "opening the stereo screen: $config")
-        context.openWindowContainer(CONTAINER_ID, CONTAINER_TAG, null)
+        show(context)
         return screen
     }
 
@@ -72,9 +78,135 @@ object PicoStereo {
         main.post {
             if (ScreenHub.current !== screen) return@post
             ScreenHub.current = null
-            runCatching { context.closeWindowContainer(CONTAINER_ID, CONTAINER_TAG) }
-                .onFailure { Log.w(TAG, "closing the stereo screen", it) }
+            val window = PicoScreenActivity.current
+            folded = !startAnew && OwnWindows.any && window?.moveTaskToBack(true) == true
+            startAnew = false
+            Log.i(TAG, "the screen is " + if (folded) "folded away" else "closed")
+            if (!folded) closeWindow(context)
         }
+    }
+
+    /**
+     * The window is still there, out of sight, waiting for the next picture. Closed and opened
+     * again it would be back where PICO OS puts new windows, not where the viewer had moved it:
+     * an app can neither read nor set a window's place. (The SDK's own minimize works only in Full
+     * Space.)
+     */
+    private var folded = false
+
+    /** The viewer asked for the usual place, but the surface could not be changed just then. */
+    private var startAnew = false
+
+    /** A window closed only to be opened in another place. */
+    private var replacedWindow: Activity? = null
+
+    private fun show(context: Context) {
+        val window = PicoScreenActivity.current
+        val unfolded =
+            folded &&
+                window != null &&
+                runCatching {
+                        context
+                            .getSystemService(ActivityManager::class.java)
+                            .moveTaskToFront(window.taskId, 0)
+                    }
+                    .onFailure { Log.w(TAG, "unfolding the screen", it) }
+                    .isSuccess
+        folded = false
+        if (unfolded) Log.i(TAG, "the screen is unfolded where it was")
+        else context.openWindowContainer(CONTAINER_ID, CONTAINER_TAG, null)
+    }
+
+    internal fun newPlace(context: Context, screen: PicoScreen, now: Boolean) {
+        if (ScreenHub.current !== screen) return
+        if (!now) {
+            startAnew = true
+            return
+        }
+        replacedWindow = PicoScreenActivity.current
+        closeWindow(context)
+        // PICO OS takes a moment over closing; opened at once it would be the old window again.
+        main.postDelayed({ if (ScreenHub.current === screen) show(context) }, REPLACE_MS)
+    }
+
+    internal fun isBeingReplaced(window: Activity) = replacedWindow === window
+
+    /** True once for a window that goes away only to come back elsewhere. */
+    internal fun replaced(window: Activity): Boolean {
+        folded = false
+        if (replacedWindow !== window) return false
+        replacedWindow = null
+        return true
+    }
+
+    private fun closeWindow(context: Context) {
+        folded = false
+        runCatching { context.closeWindowContainer(CONTAINER_ID, CONTAINER_TAG) }
+            .onFailure { Log.w(TAG, "closing the stereo screen", it) }
+    }
+
+    /**
+     * The app's own activities. Keeps the app to one window, and takes a folded screen away with
+     * the last of them.
+     */
+    private object OwnWindows : Application.ActivityLifecycleCallbacks {
+        private val activities = mutableListOf<Activity>()
+
+        val any
+            get() = activities.isNotEmpty()
+
+        override fun onActivityCreated(activity: Activity, state: Bundle?) {
+            if (activity is PicoScreenActivity) return
+            val open =
+                activities.firstOrNull {
+                    it.javaClass == activity.javaClass &&
+                        it.taskId != activity.taskId &&
+                        !it.isFinishing
+                }
+            activities += activity
+            if (open != null && activity.isTaskRoot && isFirst(activity)) keepOne(open, activity)
+        }
+
+        /** Whether the app's icon opens this activity. Others may well have windows of their own. */
+        private fun isFirst(activity: Activity) =
+            activity.packageManager.getLaunchIntentForPackage(activity.packageName)?.component ==
+                activity.componentName
+
+        /**
+         * PICO OS answers the app's icon with one more window whenever the first is out of sight,
+         * whatever the activity's launch mode says, and the windows pile up. What the viewer left
+         * comes back instead: the picture if there is one, or else the app's window.
+         */
+        private fun keepOne(open: Activity, new: Activity) {
+            val plain = new.intent?.run { (action ?: Intent.ACTION_MAIN) == Intent.ACTION_MAIN && extras == null }
+            val screen = PicoScreenActivity.current?.takeIf { ScreenHub.current != null }
+            val back =
+                plain != false &&
+                    runCatching {
+                            new.getSystemService(ActivityManager::class.java)
+                                .moveTaskToFront((screen ?: open).taskId, 0)
+                        }
+                        .onFailure { Log.w(TAG, "going back to the open window", it) }
+                        .isSuccess
+            Log.i(TAG, "already open: " + if (back) "going back to it" else "the new window takes over")
+            (if (back) new else open).finishAndRemoveTask()
+        }
+
+        override fun onActivityDestroyed(activity: Activity) {
+            if (activity is PicoScreenActivity) return
+            activities -= activity
+            if (activities.isEmpty() && folded) closeWindow(activity.applicationContext)
+        }
+
+        override fun onActivityStarted(activity: Activity) = Unit
+
+        override fun onActivityResumed(activity: Activity) = Unit
+
+        override fun onActivityPaused(activity: Activity) = Unit
+
+        override fun onActivityStopped(activity: Activity) = Unit
+
+        override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
     }
 
     internal fun runOnMain(block: () -> Unit) {

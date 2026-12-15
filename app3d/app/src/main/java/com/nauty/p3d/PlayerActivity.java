@@ -741,6 +741,13 @@ public class PlayerActivity extends Activity
     private void backToList() {
         savePositionNow();
         if (engine != null) { engine.pause(); }
+        // 목록이 바로 아래에 있으면 비켜 주기만 하면 된다. PICO OS 는 목록을 다시 시작하라고
+        // 하면 있던 창을 쓰지 않고 새 창을 만들어, 볼 때마다 창이 하나씩 쌓였다.
+        MainActivity below = MainActivity.alive();
+        if (panel.drawsWithoutWindow() && below != null && below.getTaskId() == getTaskId()) {
+            finish();
+            return;
+        }
         Intent i = new Intent(this, MainActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         startActivity(i);

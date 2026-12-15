@@ -29,4 +29,6 @@
     <string name="pico_reset_converge">Nearer or farther: source as is</string>
     <string name="pico_status">Status</string>
     <string name="pico_size">Screen size</string>
+    <string name="pico_reset_place">Screen to its usual size and place</string>
+    <string name="pico_screen">Screen</string>
 </resources>

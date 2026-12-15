@@ -7,6 +7,10 @@
         <package android:name="com.picoxr.videoplayer" />
     </queries>
 
+    <!-- A window taken out of sight is no longer among the app's tasks on PICO OS, so it can only be
+         called back by its number. -->
+    <uses-permission android:name="android.permission.REORDER_TASKS" />
+
     <application>
         <!-- The activity behind the stereo screen window. No launchMode: the Spatial SDK
              manages it. -->

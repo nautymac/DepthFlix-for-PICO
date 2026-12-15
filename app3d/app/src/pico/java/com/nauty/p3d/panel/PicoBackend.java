@@ -389,6 +389,16 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
     private void showSettings() {
         settingsShown = true;
         List<PicoRow> rows = new ArrayList<>();
+        rows.add(PicoRow.header(activity.getString(R.string.pico_screen)));
+        rows.add(PicoRow.stepper(activity.getString(R.string.pico_size), screen.getSizeText(),
+                () -> resize(-1), () -> resize(1)));
+        rows.add(action(R.string.pico_reset_place, "", () -> {
+            screen.closePanel();
+            screen.resetPlace(true);
+        }));
+        String[] aspects = remote.aspectNames();
+        int aspect = remote.aspect();
+        rows.add(action(R.string.pico_aspect, aspect < 0 ? "" : aspects[aspect], this::showAspects));
         rows.add(PicoRow.header(activity.getString(R.string.hdr_3d)));
         rows.add(PicoRow.toggle(activity.getString(R.string.pico_show_3d), remote.isThreeD(),
                 () -> remote.setThreeD(!remote.isThreeD())));
@@ -406,11 +416,6 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
             rows.add(PicoRow.toggle(activity.getString(R.string.pico_swap), remote.isSwapped(),
                     remote::toggleSwap));
         }
-        rows.add(PicoRow.stepper(activity.getString(R.string.pico_size), screen.getSizeText(),
-                () -> resize(-1), () -> resize(1)));
-        String[] aspects = remote.aspectNames();
-        int aspect = remote.aspect();
-        rows.add(action(R.string.pico_aspect, aspect < 0 ? "" : aspects[aspect], this::showAspects));
 
         if (!remote.isPhoto()) {
             rows.add(PicoRow.header(activity.getString(R.string.hdr_subtitle)));

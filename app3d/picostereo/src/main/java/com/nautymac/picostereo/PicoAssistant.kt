@@ -96,7 +96,9 @@ object PicoAssistant {
         if (inSight <= 0) {
             throw Refusal("The app is not open. Open the app first, then ask for this again.")
         }
-        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        // From an activity it joins that one's window; otherwise it would get one of its own.
+        if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
     }
 
     internal fun find(id: String): Action? = actions[id.substringAfterLast('#')]

@@ -29,4 +29,6 @@
     <string name="pico_reset_converge">앞뒤 위치: 소스 그대로</string>
     <string name="pico_status">지금 상태</string>
     <string name="pico_size">화면 크기</string>
+    <string name="pico_reset_place">화면을 기본 크기와 위치로</string>
+    <string name="pico_screen">화면</string>
 </resources>

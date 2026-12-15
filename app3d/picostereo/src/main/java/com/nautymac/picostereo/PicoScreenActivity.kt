@@ -16,8 +16,15 @@ import com.pico.spatial.ui.platform.stub.SpatialStubActivity
 class PicoScreenActivity : SpatialStubActivity() {
     private var seen = false
 
+    companion object {
+        /** The window, shown or folded away; null if there is none. */
+        internal var current: PicoScreenActivity? = null
+            private set
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        current = this
         // Watching is not touching anything, and the app's own window may be out of sight.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -30,7 +37,10 @@ class PicoScreenActivity : SpatialStubActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isFinishing && !isChangingConfigurations) ScreenHub.current?.windowVisible(false)
+        // A window about to be replaced in another place is not the viewer turning away.
+        if (!isFinishing && !isChangingConfigurations && !PicoStereo.isBeingReplaced(this)) {
+            ScreenHub.current?.windowVisible(false)
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -44,7 +54,8 @@ class PicoScreenActivity : SpatialStubActivity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing) {
+        if (current === this) current = null
+        if (isFinishing && !PicoStereo.replaced(this)) {
             // Tell the owner before the window's content is torn down, so it can stop drawing
             // while the surface is still there.
             ScreenHub.current?.let { screen ->

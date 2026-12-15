@@ -94,9 +94,20 @@ public class MainActivity extends Activity {
     private MediaLibrary.Kind shownKind;
     private String shownFolder;
 
+    private static java.lang.ref.WeakReference<MainActivity> current =
+            new java.lang.ref.WeakReference<>(null);
+
+    /** 살아 있는 목록 화면. 없으면 null. */
+    static MainActivity alive() {
+        MainActivity m = current.get();
+        return m == null || m.isFinishing() || m.isDestroyed() ? null : m;
+    }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        // 이미 열려 있어 곧바로 닫히는 창일 수 있다 (PicoStereo).
+        if (!isFinishing()) current = new java.lang.ref.WeakReference<>(this);
 
         if (getResources().getBoolean(R.bool.headset_ui)) {
             buildHeadsetUi();
@@ -466,6 +477,13 @@ public class MainActivity extends Activity {
     /** 어느 목록을 보일지: "videos" 또는 "photos" (헤드셋의 비서가 부를 때). */
     static final String EXTRA_SHOW = "show";
 
+    /** 헤드셋의 비서가 부를 때. */
+    void show(boolean photos) {
+        if (grid != null && hasStoragePermission()) {
+            showKind(photos ? MediaLibrary.Kind.IMAGE : MediaLibrary.Kind.VIDEO);
+        }
+    }
+
     private void handleShareIntent(Intent intent) {
         String show = intent == null ? null : intent.getStringExtra(EXTRA_SHOW);
         if (show != null && grid != null && hasStoragePermission()) {
@@ -711,6 +729,12 @@ public class MainActivity extends Activity {
         uris.clear();
         List<MediaLibrary.Item> items = UsbIndex.isUsb(openFolder)
                 ? UsbIndex.items(kind, openFolder) : MediaLibrary.list(this, kind, openFolder);
+        if (grid != null && items.isEmpty() && !UsbIndex.isUsb(openFolder)) {
+            // 지난번에 보던 폴더가 그사이 비었거나 없어졌다.
+            openFolder = null;
+            loadFolders(photo);
+            return;
+        }
         List<String> display = new ArrayList<>();
         rows.clear();
         for (MediaLibrary.Item it : items) {

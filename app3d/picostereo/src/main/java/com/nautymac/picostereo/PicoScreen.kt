@@ -244,6 +244,22 @@ class PicoScreen internal constructor(
         return true
     }
 
+    /**
+     * Size and place as they were at first. The place is PICO OS's to choose, for a new window; so
+     * the window is opened anew, which takes the surface away for a moment as [reconfigure] does.
+     *
+     * @param now false if the app cannot change surfaces; the place then changes the next time
+     */
+    fun resetPlace(now: Boolean) =
+        PicoStereo.runOnMain {
+            wantedWidth = ScreenSize.DEFAULT
+            ScreenSize.save(appContext, wantedWidth)
+            // An app with nothing in sight may not open a window. The owner hides its own again when
+            // the new surface comes.
+            if (now) showApp()
+            PicoStereo.newPlace(appContext, this, now)
+        }
+
     /** How large the screen window is, for showing next to [changeSize]. */
     val sizeText: String
         get() = ScreenSize.text(wantedWidth)
@@ -428,8 +444,14 @@ class PicoScreen internal constructor(
         if (task == -1) return
         hiddenTask = -1
         val manager = appContext.getSystemService(ActivityManager::class.java) ?: return
-        runCatching { manager.appTasks.firstOrNull { it.taskInfo?.taskId == task }?.moveToFront() }
-            .onFailure { Log.w(PicoStereo.TAG, "bringing the app's window back", it) }
+        // By its number: PICO OS no longer lists a hidden window among the app's tasks, and starting
+        // the activity again would give it one more window.
+        runCatching { manager.moveTaskToFront(task, 0) }
+            .onFailure {
+                // After the system's own close button nothing of the app is in sight, and Android
+                // then refuses. The app's icon brings the window back (PicoStereo.OwnWindows).
+                Log.i(PicoStereo.TAG, "the app's own window stays hidden until its icon is used")
+            }
     }
 
     internal fun windowVisible(visible: Boolean) {

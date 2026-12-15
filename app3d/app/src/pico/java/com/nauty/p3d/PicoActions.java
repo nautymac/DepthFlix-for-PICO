@@ -80,6 +80,13 @@ final class PicoActions {
             return "Opening it.";
         });
         PicoAssistant.register("show_list", a -> {
+            MainActivity list = MainActivity.alive();
+            if (list != null) {
+                PlayerRemote r = PicoBackend.activeRemote();
+                if (r != null) r.backToList();
+                list.show(a.text("kind").equals("photos"));
+                return "Done.";
+            }
             Intent i = new Intent(c, MainActivity.class);
             i.putExtra(MainActivity.EXTRA_SHOW, a.text("kind").equals("photos") ? "photos" : "videos");
             open(c, i);
@@ -112,7 +119,10 @@ final class PicoActions {
         return v;
     }
 
-    private static void open(Context c, Intent i) throws Refusal { PicoAssistant.open(c, i); }
+    private static void open(Context c, Intent i) throws Refusal {
+        MainActivity list = MainActivity.alive();
+        PicoAssistant.open(list != null ? list : c, i);
+    }
 
     private static String openByName(Context c, String name, String only) throws Refusal {
         String[] words = name.toLowerCase(Locale.ROOT).trim().split("[\\s_.\\-]+");
