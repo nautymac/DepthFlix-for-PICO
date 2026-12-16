@@ -394,7 +394,7 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
                 () -> resize(-1), () -> resize(1)));
         rows.add(action(R.string.pico_reset_place, "", () -> {
             screen.closePanel();
-            screen.resetPlace(true);
+            screen.resetPlace();
         }));
         String[] aspects = remote.aspectNames();
         int aspect = remote.aspect();

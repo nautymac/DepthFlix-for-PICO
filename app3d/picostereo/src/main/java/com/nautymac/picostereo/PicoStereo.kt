@@ -79,8 +79,7 @@ object PicoStereo {
             if (ScreenHub.current !== screen) return@post
             ScreenHub.current = null
             val window = PicoScreenActivity.current
-            folded = !startAnew && OwnWindows.any && window?.moveTaskToBack(true) == true
-            startAnew = false
+            folded = OwnWindows.any && window?.moveTaskToBack(true) == true
             Log.i(TAG, "the screen is " + if (folded) "folded away" else "closed")
             if (!folded) closeWindow(context)
         }
@@ -93,9 +92,6 @@ object PicoStereo {
      * Space.)
      */
     private var folded = false
-
-    /** The viewer asked for the usual place, but the surface could not be changed just then. */
-    private var startAnew = false
 
     /** A window closed only to be opened in another place. */
     private var replacedWindow: Activity? = null
@@ -117,12 +113,8 @@ object PicoStereo {
         else context.openWindowContainer(CONTAINER_ID, CONTAINER_TAG, null)
     }
 
-    internal fun newPlace(context: Context, screen: PicoScreen, now: Boolean) {
+    internal fun newPlace(context: Context, screen: PicoScreen) {
         if (ScreenHub.current !== screen) return
-        if (!now) {
-            startAnew = true
-            return
-        }
         replacedWindow = PicoScreenActivity.current
         closeWindow(context)
         // PICO OS takes a moment over closing; opened at once it would be the old window again.

@@ -61,6 +61,9 @@ import java.util.Locale
 private const val BAR_HIDE_MS = 8_000L
 private const val MESSAGE_MS = 4_000L
 
+/** Room for "123 / 4567" and a name of some twenty letters. */
+private val TEXT_WIDTH = 340.dp
+
 /** Held this long, a button starts to repeat; then one more after each of the other two. */
 private const val HOLD_MS = 450L
 private const val REPEAT_STEP_MS = 90L
@@ -130,10 +133,15 @@ private fun Bar(screen: PicoScreen) {
         if (screen.durationMs > 0) {
             Timeline(screen)
         } else if (text != null) {
+            // Always as wide: the buttons on both sides must not move from one picture to the next.
             Text(
                 text = text,
                 style = PicoTheme.typography.bodyLarge,
-                modifier = Modifier.padding(horizontal = 16.dp),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                // The start has the count, the end the number most cameras put in a name.
+                overflow = TextOverflow.MiddleEllipsis,
+                modifier = Modifier.width(TEXT_WIDTH),
             )
         }
         screen.barTrailing.forEach { BarButton(it) { screen.barUses++ } }
@@ -226,6 +234,8 @@ private fun Timeline(screen: PicoScreen) {
     var dragged by remember { mutableStateOf<Float?>(null) }
     val duration = screen.durationMs.toFloat()
     val shown = (dragged ?: screen.positionMs.toFloat()).coerceIn(0f, duration)
+    // From the length, so that the bar does not grow when the first hour is over.
+    val clockWidth = if (screen.durationMs >= 3_600_000L) 92.dp else 64.dp
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -235,7 +245,8 @@ private fun Timeline(screen: PicoScreen) {
             text = clock(shown.toLong()),
             style = PicoTheme.typography.bodyMedium,
             textAlign = TextAlign.End,
-            modifier = Modifier.widthIn(min = 64.dp),
+            maxLines = 1,
+            modifier = Modifier.width(clockWidth),
         )
         Slider(
             value = shown,
@@ -254,7 +265,8 @@ private fun Timeline(screen: PicoScreen) {
         Text(
             text = clock(screen.durationMs),
             style = PicoTheme.typography.bodyMedium,
-            modifier = Modifier.widthIn(min = 64.dp),
+            maxLines = 1,
+            modifier = Modifier.width(clockWidth),
         )
     }
 }

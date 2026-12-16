@@ -247,17 +247,15 @@ class PicoScreen internal constructor(
     /**
      * Size and place as they were at first. The place is PICO OS's to choose, for a new window; so
      * the window is opened anew, which takes the surface away for a moment as [reconfigure] does.
-     *
-     * @param now false if the app cannot change surfaces; the place then changes the next time
      */
-    fun resetPlace(now: Boolean) =
+    fun resetPlace() =
         PicoStereo.runOnMain {
             wantedWidth = ScreenSize.DEFAULT
             ScreenSize.save(appContext, wantedWidth)
             // An app with nothing in sight may not open a window. The owner hides its own again when
             // the new surface comes.
-            if (now) showApp()
-            PicoStereo.newPlace(appContext, this, now)
+            showApp()
+            PicoStereo.newPlace(appContext, this)
         }
 
     /** How large the screen window is, for showing next to [changeSize]. */
@@ -415,6 +413,11 @@ class PicoScreen internal constructor(
             stereoEnabled = true
             generation++
         }
+
+    /** The converter did not start, so the frames go on as they are. */
+    internal fun converterGone() {
+        config = config.withConvert2d(false)
+    }
 
     private var hiddenTask = -1
 

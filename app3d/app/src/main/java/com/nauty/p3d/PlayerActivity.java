@@ -1495,9 +1495,7 @@ public class PlayerActivity extends Activity
 
         @Override public String photoPosition() {
             if (!isPhoto) return null;
-            String name = mediaKey.length() <= 32 ? mediaKey
-                    : mediaKey.substring(0, 18) + "…" + mediaKey.substring(mediaKey.length() - 13);
-            return timeText.getText() + "   " + name;
+            return timeText.getText() + "   " + mediaKey;   // 길면 막대가 가운데를 줄인다
         }
 
         @Override public void setWatched(boolean visible) {

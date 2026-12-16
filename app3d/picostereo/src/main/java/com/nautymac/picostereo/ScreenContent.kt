@@ -195,6 +195,8 @@ private class ScreenPipeline(private val context: Context, private val screen: P
                 } catch (e: ConverterUnavailable) {
                     Log.w(PicoStereo.TAG, "2D-to-3D conversion unavailable: ${e.message}", e.cause)
                     screen.showMessage(context.getString(R.string.picostereo_converter_unavailable))
+                    // Or a window opened anew would try once more, whatever was picked since.
+                    screen.converterGone()
                     screen.converterFailed(e.message ?: "unavailable")
                     releaseTexture(immediately = true)
                 }
