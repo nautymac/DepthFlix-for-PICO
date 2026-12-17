@@ -186,6 +186,7 @@ SMB·DLNA·USB, 자막, 화면 창을 재생 중에 닫았을 때.
   `setKeepActive(true)` 를 걸지 않으면 페이지가 "안 보임"이 되어 전체 화면을 푼다.
 - YouTube 는 창이 좁아지면 플레이어를 옮기고, 옮겨진 영상은 전체 화면에서 빠진다. 그래서 YouTube 자신의 전체 화면 버튼을 누른다.
 - 키보드: PICO OS 는 `onCheckIsTextEditor()` 가 참인 뷰에만, 키보드를 청한 **뒤**의 첫 연결에서 키보드를 띄운다. GeckoView 는 둘 다 안 해서 `PageView`/`Keyboard` 가 한다.
+- Prime Video 는 나라마다 주소가 다르다. 일본·미국·영국·독일 계정은 그 나라 Amazon 안의 Prime Video 를 쓰고, primevideo.com 은 그런 계정을 몰라 새로 만들라고 한다. 처음 누를 때 나라를 묻고 기억한다 (`PrimeRegion`).
 - 페이지 안의 스크립트는 내장 확장(`assets/gecko/bridge`)이 실행한다. 로그인 페이지에는 들어가지 않는다.
 - 에뮬레이터: arm64 번역기가 libxul 의 캐시 명령(`dc civac`, `ic ivau`)과 JIT 를 못 돌린다. `tools/emupatch.py` 로 그 명령을 뺀 시험용 APK 를 만들고,
   `tools/gecko-emulator.yaml` 을 `/data/local/tmp/<패키지>-geckoview-config.yaml` 로 넣은 뒤 `am set-debug-app --persistent <패키지>`. 헤드셋에는 필요 없다.

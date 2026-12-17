@@ -1,6 +1,7 @@
 package com.nauty.p3d.home
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -55,5 +56,10 @@ class WebTest {
         val c = PlayerJson.choices("""[{"k":"a","l":"한국어","d":"","s":true},{"k":"b","l":"","d":"","s":false}]""")
         assertEquals(listOf(PlayerChoice("a", "한국어", "", true)), c)
         assertTrue(PlayerJson.choices("nonsense").isEmpty())
+    }
+
+    @Test
+    fun everyPrimeVideoOpensInTheWebView() {
+        for (region in PrimeRegion.entries) assertFalse(region.name, WebPlayer.wantsGecko(region.address))
     }
 }
