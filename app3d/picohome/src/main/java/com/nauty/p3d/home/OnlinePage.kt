@@ -29,8 +29,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -282,6 +286,22 @@ private fun WebBar(web: WebPlayer) {
     }
 }
 
+/** White letters with a black edge: nothing behind them, and still to be read on a bright scene. */
+@Composable
+private fun Caption(text: String) {
+    val style = PicoTheme.typography.headlineMedium.copy(textAlign = TextAlign.Center)
+    val edge = with(LocalDensity.current) { 4.dp.toPx() }
+    Box(Modifier.widthIn(max = 1000.dp).padding(horizontal = 24.dp, vertical = 10.dp)) {
+        Text(
+            text,
+            style = style.copy(drawStyle = Stroke(width = edge, join = StrokeJoin.Round)),
+            color = Color.Black,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+        Text(text, style = style, color = Color.White)
+    }
+}
+
 /**
  * What the site puts over its video and the stereo screen does not have: the subtitles and the
  * button that skips the intro. They hang in front of the picture's lower edge.
@@ -293,20 +313,10 @@ internal fun WebOverPicture(web: WebPlayer) {
             anchor = NormalizedPoint3D.BottomFront,
             alignment = AugmentContentAlignment.BottomCenter,
             offset = DpOffset3D(0.dp, (-56).dp, 60.dp),
-            cornerRadius = 16.dp,
+            enableMaterialBackground = false,
             focusable = false,
         ) {
-            Text(
-                web.caption,
-                style = PicoTheme.typography.headlineMedium,
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                // The glass alone is as bright as the room behind it.
-                modifier =
-                    Modifier.background(Color.Black.copy(alpha = .62f))
-                        .widthIn(max = 1000.dp)
-                        .padding(horizontal = 24.dp, vertical = 10.dp),
-            )
+            Caption(web.caption)
         }
     }
     if (web.skip.isNotEmpty()) {
