@@ -17,6 +17,12 @@ android {
         compose = true
     }
 
+    // -Pemu: a way to try the web engines in the emulator (EngineTestActivity).
+    if (project.hasProperty('emu')) {
+        sourceSets.main.java.srcDir 'src/emu/java'
+        sourceSets.debug.manifest.srcFile 'src/emu/AndroidManifest.xml'
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
@@ -38,6 +44,16 @@ dependencies {
     implementation 'com.pico.spatial.ui:design'
     implementation 'androidx.core:core-ktx:1.13.0'
     implementation 'androidx.webkit:webkit:1.12.1'
+    // Firefox's engine, for YouTube (GeckoEngine).
+    // Alone: what it asks for (Kotlin 2.4, media3 1.11, the newest androidx) does not go with the
+    // Spatial SDK's Compose and the player's media3. It gets by with the versions that are here;
+    // media3 it uses for HLS pages only, and the app has that.
+    def geckoAbi = project.hasProperty('emu') ? 'x86_64' : 'arm64-v8a'
+    implementation("org.mozilla.geckoview:geckoview-${geckoAbi}:162.0.20261214154921@aar")
+    implementation 'androidx.lifecycle:lifecycle-process:2.8.7'
+    implementation 'androidx.collection:collection:1.4.5'
+    implementation 'org.yaml:snakeyaml:2.2'
+    implementation 'com.google.android.gms:play-services-fido:21.1.0'
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'

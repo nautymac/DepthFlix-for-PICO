@@ -1,9 +1,7 @@
 package com.nauty.p3d.home
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
-import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -13,21 +11,10 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.View
-import android.view.ViewGroup
-import android.webkit.CookieManager
-import android.webkit.PermissionRequest
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.webkit.UserAgentMetadata
-import androidx.webkit.WebSettingsCompat
-import androidx.webkit.WebViewFeature
 import com.nautymac.picostereo.PicoButton
 import com.nautymac.picostereo.PicoIcons
 import com.nautymac.picostereo.PicoRow
@@ -65,10 +52,9 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
     private val prefs by lazy { activity.getSharedPreferences("web", Context.MODE_PRIVATE) }
     private val scope = MainScope()
     private val main = Handler(Looper.getMainLooper())
-    private val pageSurface = PageSurface(activity)
 
     /** Made with the first page: it takes a moment, and many visits are for files only. */
-    var webView by mutableStateOf<WebView?>(null)
+    var page by mutableStateOf<WebEngine?>(null)
         private set
 
     var url by mutableStateOf("")
@@ -101,13 +87,8 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         private set
 
     private var state = PlayerState()
-    private var video: View? = null
-    private var videoClosed: WebChromeClient.CustomViewCallback? = null
     private var watching: Job? = null
     private var menuJob: Job? = null
-    private var mobileAgent = ""
-    private var desktopAgent = ""
-    private var engine = ""
     private var converterBroken = false
 
     private var layout = WebLayout.CONVERT
@@ -128,54 +109,75 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
     fun open(input: String) {
         val text = input.trim()
         if (text.isEmpty()) return
-        val view = webView ?: createWebView().also { webView = it }
-        view.onResume()
-        view.loadUrl(addressOf(text))
+        val address = addressOf(text)
+        val gecko = wantsGecko(address)
+        page?.let { if ((it is GeckoEngine) != gecko) close() }
+        val engine = page ?: create(gecko).also { page = it }
+        engine.setActive(true)
+        engine.load(address)
+    }
+
+    private fun create(gecko: Boolean): WebEngine {
+        loadChoices()
+        Log.i(TAG, "pages by " + if (gecko) "Gecko" else "the WebView")
+        return if (gecko) GeckoEngine(activity, PageEvents(), mobile)
+        else WebViewEngine(activity, PageEvents(), mobile)
+    }
+
+    private inner class PageEvents : WebEngine.Events {
+        override fun onAddress(url: String, canGoBack: Boolean, canGoForward: Boolean) {
+            this@WebPlayer.url = url
+            this@WebPlayer.canGoBack = canGoBack
+            this@WebPlayer.canGoForward = canGoForward
+        }
+
+        override fun onProgress(progress: Float) {
+            this@WebPlayer.progress = progress
+        }
+
+        override fun onFullscreen() = openScreen()
+
+        override fun onFullscreenLeft() = leaveScreen()
     }
 
     /** Leaves the web altogether: the page is let go, the sign-ins stay. */
     fun close() {
         leaveScreen()
-        val view = webView ?: return
-        webView = null
+        val engine = page ?: return
+        page = null
         url = ""
         progress = 1f
-        (view.parent as? ViewGroup)?.removeView(view)
-        CookieManager.getInstance().flush()
-        view.stopLoading()
-        view.destroy()
+        canGoBack = false
+        canGoForward = false
+        engine.destroy()
     }
 
     fun goBack() {
-        webView?.takeIf { it.canGoBack() }?.goBack()
+        page?.goBack()
     }
 
     fun goForward() {
-        webView?.takeIf { it.canGoForward() }?.goForward()
+        page?.goForward()
     }
 
     fun reload() {
-        webView?.reload()
+        page?.reload()
     }
 
     fun toggleMobile() {
         mobile = !mobile
         prefs.edit().putBoolean(KEY_MOBILE, mobile).apply()
-        webView?.run {
-            introduce(settings)
-            reload()
-        }
+        page?.setMobile(mobile)
     }
 
     /** Another tab, or nobody is looking: the page is not to go on playing. */
     fun pause() {
         if (screen != null) run(PageScripts.PAUSE)
-        webView?.onPause()
-        if (webView != null) CookieManager.getInstance().flush()
+        page?.setActive(false)
     }
 
     fun resume() {
-        webView?.onResume()
+        page?.setActive(true)
     }
 
     fun destroy() {
@@ -184,130 +186,19 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         main.removeCallbacksAndMessages(null)
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun createWebView(): WebView {
-        loadChoices()
-        return WebView(activity).apply {
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                mediaPlaybackRequiresUserGesture = false
-                useWideViewPort = true
-                loadWithOverviewMode = true
-                builtInZoomControls = true
-                displayZoomControls = false
-                // Sign-in pages open as windows; they come in the place of the page instead.
-                setSupportMultipleWindows(false)
-                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            }
-            val own = settings.userAgentString ?: ""
-            engine = Regex("Chrome/([0-9.]+)").find(own)?.groupValues?.get(1) ?: "120.0.0.0"
-            mobileAgent = own.replace("; wv)", ")").replace(" Version/4.0", "")
-            desktopAgent =
-                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) " +
-                    "Chrome/$engine Safari/537.36"
-            introduce(settings)
-            CookieManager.getInstance().setAcceptCookie(true)
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-            webViewClient = PageClient()
-            webChromeClient = ChromeClient()
-        }
-    }
-
-    /**
-     * Tells sites what this is: a browser with Chromium inside. Left alone the view names the app
-     * with every request, as a page shown within some other app would, and Google then refuses to
-     * sign anyone in. The engine's name and version are the true ones; it does not pose as Chrome.
-     */
-    private fun introduce(settings: WebSettings) {
-        settings.userAgentString = if (mobile) mobileAgent else desktopAgent
-        val unnamed = WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)
-        val hints = WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)
-        Log.i(TAG, "engine $engine, can leave out the app's name: $unnamed, can set hints: $hints")
-        if (unnamed) {
-            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
-        }
-        if (hints) {
-            val chromium =
-                UserAgentMetadata.BrandVersion.Builder()
-                    .setBrand("Chromium")
-                    .setMajorVersion(engine.substringBefore('.'))
-                    .setFullVersion(engine)
-                    .build()
-            WebSettingsCompat.setUserAgentMetadata(
-                settings,
-                UserAgentMetadata.Builder()
-                    .setBrandVersionList(listOf(chromium))
-                    .setFullVersion(engine)
-                    .setPlatform(if (mobile) "Android" else "Linux")
-                    .setMobile(mobile)
-                    .build(),
-            )
-        }
-    }
-
-    private inner class PageClient : WebViewClient() {
-        // Links that would open other apps go nowhere.
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
-            request.url.scheme?.lowercase() !in WEB_SCHEMES
-
-        override fun onPageStarted(view: WebView, pageUrl: String?, favicon: Bitmap?) =
-            note(view, pageUrl)
-
-        override fun onPageFinished(view: WebView, pageUrl: String?) = note(view, pageUrl)
-
-        override fun doUpdateVisitedHistory(view: WebView, pageUrl: String?, isReload: Boolean) =
-            note(view, pageUrl)
-
-        private fun note(view: WebView, pageUrl: String?) {
-            pageUrl?.let { url = it }
-            canGoBack = view.canGoBack()
-            canGoForward = view.canGoForward()
-        }
-    }
-
-    private inner class ChromeClient : WebChromeClient() {
-        override fun onProgressChanged(view: WebView, newProgress: Int) {
-            progress = newProgress / 100f
-        }
-
-        override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-            if (video != null) {
-                callback.onCustomViewHidden()
-                return
-            }
-            video = view
-            videoClosed = callback
-            openScreen()
-        }
-
-        override fun onHideCustomView() {
-            videoClosed = null
-            leaveScreen()
-        }
-
-        override fun onPermissionRequest(request: PermissionRequest) {
-            // Films are protected and the player asks for that; no page gets camera or microphone.
-            val protectedMedia =
-                request.resources.filter { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }
-            if (protectedMedia.isEmpty()) request.deny()
-            else request.grant(protectedMedia.toTypedArray())
-        }
-    }
-
     // ---- the stereo screen --------------------------------------------------------------------
 
     /** Puts the page's main video on the stereo screen. */
     fun watch() {
-        val view = webView ?: return
+        val engine = page ?: return
         if (screen != null) return
-        view.evaluateJavascript(PageScripts.ARM_FULLSCREEN) { raw ->
+        engine.run(PageScripts.ARM_FULLSCREEN) { raw ->
             val parts = (raw?.trim('"') ?: "").split(':')
             when (parts[0]) {
                 // A page may go into fullscreen only while it is being tapped.
                 "armed" -> {
                     tap(
-                        view,
+                        engine.view,
                         parts.getOrNull(1)?.toFloatOrNull() ?: .5f,
                         parts.getOrNull(2)?.toFloatOrNull() ?: .5f,
                     )
@@ -319,7 +210,7 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         }
     }
 
-    private fun tap(view: WebView, x: Float, y: Float) {
+    private fun tap(view: View, x: Float, y: Float) {
         val down = SystemClock.uptimeMillis()
         fun send(action: Int, at: Long) {
             val e =
@@ -337,7 +228,7 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         }
         send(MotionEvent.ACTION_DOWN, down)
         main.postDelayed(
-            { if (webView === view) send(MotionEvent.ACTION_UP, SystemClock.uptimeMillis()) }, 60)
+            { if (page?.view === view) send(MotionEvent.ACTION_UP, SystemClock.uptimeMillis()) }, 60)
     }
 
     private fun config() =
@@ -356,6 +247,7 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         )
 
     private fun openScreen() {
+        if (screen != null) return
         state = PlayerState()
         converterBroken = false
         // A pair of pictures is a matter of the one video; the next is most likely flat again.
@@ -375,14 +267,8 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         menuJob?.cancel()
         caption = ""
         skip = ""
-        pageSurface.dismiss()
-        video = null
+        page?.leaveFullscreen()
         closing.close()
-        videoClosed?.let { callback ->
-            videoClosed = null
-            run(PageScripts.EXIT_FULLSCREEN)
-            runCatching { callback.onCustomViewHidden() }
-        }
     }
 
     private inner class ScreenEvents : PicoScreen.Listener {
@@ -390,11 +276,12 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         private var downY = 0f
 
         override fun onSurfaceReady(surface: Surface, width: Int, height: Int) {
-            val view = video ?: return
-            pageSurface.show(view, surface, width, height)?.let { say(it) }
+            page?.showVideoOn(surface, width, height)?.let { say(it) }
         }
 
-        override fun onSurfaceLost() = pageSurface.dismiss()
+        override fun onSurfaceLost() {
+            page?.hideVideo()
+        }
 
         override fun onScreenClosed() = leaveScreen()
 
@@ -663,14 +550,14 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
     // ---- scripts ------------------------------------------------------------------------------
 
     private fun run(script: String) {
-        webView?.evaluateJavascript(script, null)
+        page?.run(script)
     }
 
     private suspend fun js(script: String): String? =
         suspendCancellableCoroutine { waiting ->
-            val view = webView
-            if (view == null) waiting.resume(null)
-            else view.evaluateJavascript(script) { if (waiting.isActive) waiting.resume(it) }
+            val engine = page
+            if (engine == null) waiting.resume(null)
+            else engine.run(script) { if (waiting.isActive) waiting.resume(it) }
         }
 
     companion object {
@@ -686,7 +573,18 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         private val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
         private val DEPTH_NAMES =
             listOf(R.string.web_depth_subtle, R.string.web_depth_moderate, R.string.web_depth_strong)
-        private val WEB_SCHEMES = setOf("http", "https", "about", "data", "blob", "javascript", "file")
+
+        /**
+         * YouTube is worth signing in to, and Google refuses that to a WebView. Everything else goes
+         * to the WebView: it is there already, and Prime Video is known to play in it.
+         */
+        internal fun wantsGecko(address: String): Boolean {
+            val host =
+                address.substringAfter("://", "").substringBefore('/').substringBefore('?').substringBefore(':').lowercase()
+            return GECKO_HOSTS.any { host == it || host.endsWith(".$it") }
+        }
+
+        private val GECKO_HOSTS = listOf("youtube.com", "youtu.be", "accounts.google.com")
 
         internal fun addressOf(text: String): String =
             when {

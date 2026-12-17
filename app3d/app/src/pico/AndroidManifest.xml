@@ -9,7 +9,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <application android:name="com.nauty.p3d.PicoApplication">
+    <application
+        android:name="${appClass}"
+        android:label="${appLabel}"
+        tools:replace="android:label">
 
         <!-- launchMode 는 Spatial SDK 가 정한다. -->
         <activity

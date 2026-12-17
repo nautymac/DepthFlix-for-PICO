@@ -209,7 +209,7 @@ class HomeUi internal constructor(private val activity: HomeActivity) {
             dialog = null
             return true
         }
-        if (tab != HomeTab.ONLINE || web.webView == null) return false
+        if (tab != HomeTab.ONLINE || web.page == null) return false
         when {
             web.screen != null -> web.leaveScreen()
             web.canGoBack -> web.goBack()

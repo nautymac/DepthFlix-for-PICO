@@ -16,6 +16,14 @@ class WebTest {
     }
 
     @Test
+    fun onlyYouTubeAndItsSignInGoToGecko() {
+        for (a in listOf("https://www.youtube.com/watch?v=1", "https://youtu.be/1", "https://m.youtube.com", "https://accounts.google.com/x"))
+            assertTrue(a, WebPlayer.wantsGecko(a))
+        for (a in listOf("https://www.primevideo.com/", "https://www.google.com/search?q=youtube.com", "https://notyoutube.com/", "https://x.com/?u=youtube.com"))
+            assertTrue(a, !WebPlayer.wantsGecko(a))
+    }
+
+    @Test
     fun noVideoIsNoState() {
         assertNull(PlayerJson.state("null", PlayerState()))
         assertNull(PlayerJson.state(null, PlayerState()))

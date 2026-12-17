@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -203,16 +204,20 @@ private fun Entry(
  */
 @Composable
 internal fun WebPage(web: WebPlayer, hidden: Boolean) {
-    val view = web.webView ?: return
+    val engine = web.page ?: return
+    val view = engine.view
     Column(Modifier.fillMaxSize().alpha(if (hidden) 0f else 1f)) {
         if (!hidden) WebBar(web)
-        AndroidView(
-            factory = {
-                (view.parent as? ViewGroup)?.removeView(view)
-                view
-            },
-            modifier = Modifier.fillMaxWidth().weight(1f),
-        )
+        // The two engines' views are not each other's.
+        key(engine) {
+            AndroidView(
+                factory = {
+                    (view.parent as? ViewGroup)?.removeView(view)
+                    view
+                },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
+        }
     }
 }
 
@@ -240,7 +245,7 @@ private fun WebBar(web: WebPlayer) {
                     web.open(it)
                     // Not clearFocus: the focus would go to the first tab, and the Enter key that
                     // is still down would press it.
-                    web.webView?.requestFocus()
+                    web.page?.view?.requestFocus()
                 },
                 modifier = Modifier.weight(1f).onFocusChanged { editing = it.hasFocus },
                 placeholder = { Text(stringResource(R.string.home_address)) },

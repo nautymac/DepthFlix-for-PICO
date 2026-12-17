@@ -7,6 +7,11 @@ dependencyResolutionManagement {
         google(); mavenCentral()
         // PICO Spatial SDK — pico 플레이버(:picostereo 모듈)만 쓴다.
         maven { url = uri("https://artifact.bytedance.com/repository/Volcengine") }
+        // Firefox 엔진(GeckoView) — :picohome 만 쓴다.
+        maven {
+            url = uri("https://maven.mozilla.org/maven2/")
+            content { includeGroupByRegex "org\\.mozilla.*" }
+        }
     }
 }
 rootProject.name = "P3DPlayer"

@@ -64,7 +64,7 @@ private fun HomeWindow() {
         if (screen == null) Tabs(home)
         Box(Modifier.fillMaxSize()) {
             when {
-                home.tab == HomeTab.ONLINE && home.web.webView != null -> WebPage(home.web, screen != null)
+                home.tab == HomeTab.ONLINE && home.web.page != null -> WebPage(home.web, screen != null)
                 home.tab == HomeTab.ONLINE -> OnlinePage(home)
                 home.tab == HomeTab.STORAGE && !home.insideDrive -> StoragePage(home)
                 else -> LibraryPage(home)

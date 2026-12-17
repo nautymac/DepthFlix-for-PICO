@@ -8,6 +8,10 @@ internal object PageScripts {
      * fullscreen on the next tap. The Fullscreen API only works inside a user gesture, so the app
      * follows this with a tap on the video. Returns "novideo", "error:..", or
      * "armed:<x>:<y>" where x and y are the video centre as fractions of the viewport.
+     *
+     * On YouTube it is the site's own button that gets pressed. The site moves its player about when
+     * the window gets narrower, which the stereo screen's is, and a video moved leaves fullscreen;
+     * it keeps still only when it knows of the fullscreen itself.
      */
     const val ARM_FULLSCREEN =
         """
@@ -19,17 +23,20 @@ internal object PageScripts {
   var v=vs[0]; window.__sb3dVideo=v;
   if(window.__sb3dCleanup){ try{window.__sb3dCleanup();}catch(e){} }
   var evs=['pointerdown','mousedown','touchstart','pointerup','mouseup','touchend','click'];
-  var done=false;
+  var done=false, pressing=false;
+  var own=v.closest&&v.closest('.html5-video-player'); own=own&&own.querySelector('.ytp-fullscreen-button');
   function cleanup(){ evs.forEach(function(n){document.removeEventListener(n,h,true);}); window.__sb3dCleanup=null; }
   function go(){
     if(done) return; done=true;
     try{
+      if(own){pressing=true; own.click(); pressing=false; return;}
       var f=v.requestFullscreen||v.webkitRequestFullscreen||v.webkitEnterFullscreen;
       var p=f.call(v);
       if(p&&p.catch) p.catch(function(){done=false;});
     }catch(x){done=false;}
   }
   function h(e){
+    if(pressing) return;
     e.stopImmediatePropagation();
     if(e.type==='pointerup'||e.type==='touchend'||e.type==='click') go();
     if(e.type==='click'){ e.preventDefault(); cleanup(); }
@@ -52,7 +59,7 @@ internal object PageScripts {
 
     private const val FIND_VIDEO =
         "var fe=document.fullscreenElement;" +
-            "var v=(fe&&fe.tagName==='VIDEO')?fe:(fe&&fe.querySelector&&fe.querySelector('video'))||" +
+            "var v=(fe&&fe.tagName==='VIDEO')?fe:document.querySelector('#movie_player video')||(fe&&fe.querySelector&&fe.querySelector('video'))||" +
             "window.__sb3dVideo||document.querySelector('video');"
 
     const val TOGGLE_PLAY =
@@ -76,11 +83,12 @@ internal object PageScripts {
  function shown(e){return !!e&&e.getBoundingClientRect().width>0;}
  var skip=Array.prototype.slice.call(document.querySelectorAll('$SKIP_BUTTONS')).filter(shown)[0];
  var ep=text('.atvwebplayersdk-episode-info'), title=text('.atvwebplayersdk-title-text');
+ if(!title&&/(^|\.)youtube\.com${'$'}/.test(location.hostname)) title=document.title.replace(/^\(\d+\) /,'').replace(/ - YouTube${'$'}/,'');
  return {t:v.currentTime, d:v.duration, paused:v.paused,
   prime:!!document.getElementById('dv-web-player'),
   awake:!!document.getElementById('atvwebplayersdk-settings-button'),
   title:ep?title+'  ·  '+ep:title,
-  cap:text('.atvwebplayersdk-captions-text')||text('.ytp-caption-segment'),
+  cap:text('.atvwebplayersdk-captions-text')||(fe&&fe.tagName!=='VIDEO'?'':text('.ytp-caption-segment')),
   skip:skip?((skip.innerText||skip.getAttribute('aria-label')||'').trim().split('\n')[0]):'',
   next:!!document.getElementById('$PRIME_NEXT')};
 })()
