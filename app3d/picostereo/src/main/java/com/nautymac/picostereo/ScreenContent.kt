@@ -71,8 +71,18 @@ private fun dimensionMode(screen: PicoScreen): VideoDimensionMode =
 
 /** The whole content of the screen window: the picture, and what hangs around it. */
 @Composable
-internal fun ScreenRoot() {
-    val screen = ScreenHub.current
+internal fun ScreenRoot() = ScreenOf(ScreenHub.current)
+
+/**
+ * A screen from [PicoStereo.openInside] as the content of the window it is put in. That window
+ * takes the picture's shape and the size the viewer likes screens to have, and should have no
+ * background of its own; the caller gives it its old looks back afterwards.
+ */
+@Composable
+fun PicoScreenInside(screen: PicoScreen) = ScreenOf(screen)
+
+@Composable
+private fun ScreenOf(screen: PicoScreen?) {
     PicoTheme {
         Box(modifier = Modifier.fillMaxSize().backing(screen).picturePointer(screen)) {
             if (screen != null) {

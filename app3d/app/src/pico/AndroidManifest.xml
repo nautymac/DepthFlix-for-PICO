@@ -2,13 +2,34 @@
 <!--
     PICO 헤드셋 (PICO OS 6) 판.
 
-    앱의 화면들은 평범한 액티비티 그대로이고 PICO OS 가 평면 창으로 띄운다. 추가되는 것은
-    "입체 화면" 창 하나뿐이며 :picostereo 모듈이 들고 온다(그 액티비티와 <queries> 는 모듈
-    매니페스트에 있다). 프로세스가 시작될 때 그 창을 PICO OS 에 등록하려고 Application
-    클래스를 지정한다.
+    첫 화면(MainActivity)은 PICO 의 창(WindowContainer)이고 :picohome 모듈이 그린다. 재생 화면은
+    평범한 액티비티 그대로이며, 그림은 :picostereo 모듈의 "입체 화면" 창에 나온다. 프로세스가
+    시작될 때 이 창들을 PICO OS 에 등록하려고 Application 클래스를 지정한다.
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <application android:name="com.nauty.p3d.PicoApplication" />
+    <application android:name="com.nauty.p3d.PicoApplication">
+
+        <!-- launchMode 는 Spatial SDK 가 정한다. -->
+        <activity
+            android:name=".MainActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"
+            android:configChanges="screenLayout|screenSize|smallestScreenSize|orientation|keyboard|keyboardHidden|navigation"
+            tools:remove="android:launchMode"
+            tools:replace="android:configChanges">
+            <meta-data android:name="pico.spatial.windowcontainer.id" android:value="DepthFlixHome" />
+            <!-- 1: 평면 창 -->
+            <meta-data android:name="pico.spatial.windowcontainer.style" android:value="1" />
+            <meta-data android:name="pico.spatial.windowcontainer.defaultsize" android:value="1440x900" />
+            <meta-data android:name="pico.spatial.windowcontainer.defaultsize.unit" android:value="dp" />
+            <meta-data android:name="pico.spatial.windowcontainer.resizetype" android:value="1" />
+            <meta-data android:name="pico.spatial.windowcontainer.resizerestriction" android:value="0" />
+            <meta-data android:name="pico.spatial.windowcontainer.worldscaletype" android:value="1" />
+            <meta-data android:name="pico.spatial.windowcontainer.captionbar" android:value="0" />
+            <!-- 유리 바탕. 웹 영상이 3D 화면으로 바뀌는 동안에는 코드로 끈다. -->
+            <meta-data android:name="pico.spatial.windowcontainer.materialbackground" android:value="1" />
+        </activity>
+    </application>
 
 </manifest>

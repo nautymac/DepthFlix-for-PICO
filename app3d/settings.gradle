@@ -13,3 +13,4 @@ rootProject.name = "P3DPlayer"
 include ':app'
 include ':ffmpeg'
 include ':picostereo'
+include ':picohome'

@@ -1,0 +1,51 @@
+// The PICO headset's home: lists, web pages and drives as a window of SpatialUI, and a browser
+// whose videos go to the stereo screen. It only shows things and says what was picked; what is on
+// the lists is the app's business (MainActivity). Only the pico flavour has it.
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+android {
+    namespace 'com.nauty.p3d.home'
+    compileSdk = 36
+
+    defaultConfig {
+        minSdk 35
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    kotlinOptions {
+        jvmTarget = '11'
+    }
+}
+
+dependencies {
+    api project(':picostereo')
+    // The app's first activity is a subclass of this module's, so it sees these too.
+    api platform('com.pico.spatial:bom:6.3.4')
+    api 'com.pico.spatial.ui:platform'
+    api 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'com.pico.spatial.core:core'
+    implementation 'com.pico.spatial.ui:foundation'
+    implementation 'com.pico.spatial.ui:design'
+    implementation 'androidx.core:core-ktx:1.13.0'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}
+
+// The Spatial SDK brings its own builds of these Compose modules; the stock ones clash with them.
+configurations.configureEach {
+    exclude group: 'androidx.compose.ui', module: 'ui'
+    exclude group: 'androidx.compose.ui', module: 'ui-graphics'
+    exclude group: 'androidx.compose.ui', module: 'ui-text'
+    exclude group: 'androidx.compose.foundation', module: 'foundation'
+}

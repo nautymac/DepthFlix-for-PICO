@@ -45,12 +45,20 @@ object PicoStereo {
     internal var startWidth = ScreenSize.DEFAULT
         private set
 
-    /** Registers the screen window with PICO OS. It opens only when [open] is called. */
+    /**
+     * Registers the screen window with PICO OS. It opens only when [open] is called.
+     *
+     * @param more the windows the app has of its own; an app registers all of them at once
+     */
     @JvmStatic
-    fun install(app: Application) {
+    @JvmOverloads
+    fun install(app: Application, more: ((SpatialAppScope) -> Unit)? = null) {
         startWidth = ScreenSize.load(app)
         PicoAssistant.watch(app)
-        app.launch(::picoStereoApp)
+        app.launch {
+            more?.invoke(this)
+            picoStereoApp(this)
+        }
         app.registerActivityLifecycleCallbacks(OwnWindows)
         Log.i(TAG, "stereo screen registered")
     }
@@ -71,6 +79,18 @@ object PicoStereo {
         Log.i(TAG, "opening the stereo screen: $config")
         show(context)
         return screen
+    }
+
+    /**
+     * A screen inside a window the app already has, for a picture that only lives as long as that
+     * window is in sight, such as a web page's. Put [PicoScreenInside] in that window; it has the
+     * same bar, panel, size and converter as the window [open] opens.
+     */
+    @JvmStatic
+    fun openInside(context: Context, config: PicoScreen.Config, listener: PicoScreen.Listener): PicoScreen {
+        check(Looper.myLooper() == Looper.getMainLooper()) { "PicoStereo.openInside: main thread only" }
+        Log.i(TAG, "a stereo screen inside the app's window: $config")
+        return PicoScreen(context.applicationContext, config, listener, inside = true)
     }
 
     /** Closes the screen if [screen] still owns it. Safe from any thread and more than once. */

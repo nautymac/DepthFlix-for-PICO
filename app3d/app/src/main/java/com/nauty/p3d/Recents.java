@@ -123,6 +123,12 @@ final class Recents {
         return key != null && p.getBoolean(KEY_DONE + key, false) ? "✓" : "";
     }
 
+    /** 얼마나 봤는가, 0~1. 모르면 음수. */
+    static float share(Context c, String key, String name) {
+        long dur = key == null ? 0 : prefs(c).getLong(KEY_DUR + key, 0);
+        return dur <= 0 ? -1f : Math.min(1f, position(c, key, name) / (float) dur);
+    }
+
     static String time(long ms) {
         long s = Math.max(0, ms) / 1000;
         long h = s / 3600;

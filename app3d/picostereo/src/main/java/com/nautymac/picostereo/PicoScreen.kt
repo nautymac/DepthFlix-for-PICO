@@ -29,6 +29,8 @@ class PicoScreen internal constructor(
     private val appContext: Context,
     config: Config,
     private val listener: Listener,
+    /** Shown by [PicoScreenInside] in a window of the app's, not in the screen's own. */
+    internal val inside: Boolean = false,
 ) {
     /**
      * What will be drawn into the screen's surface.
@@ -257,6 +259,7 @@ class PicoScreen internal constructor(
         PicoStereo.runOnMain {
             wantedWidth = ScreenSize.DEFAULT
             ScreenSize.save(appContext, wantedWidth)
+            if (inside) return@runOnMain
             // An app with nothing in sight may not open a window. The owner hides its own again when
             // the new surface comes.
             showApp()
@@ -479,7 +482,7 @@ class PicoScreen internal constructor(
     fun close() {
         PicoStereo.runOnMain { showApp() }
         PicoStereo.runOnMain { detached = true }
-        PicoStereo.close(appContext, this)
+        if (!inside) PicoStereo.close(appContext, this)
     }
 
     internal val isDetached

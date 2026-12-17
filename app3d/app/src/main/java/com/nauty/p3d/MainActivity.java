@@ -44,7 +44,7 @@ import java.util.List;
  * 한 줄로 늘어놓던 것을 폴더로 나눈 이유는 단순하다. 사진이 1883장이고 연도 폴더로
  * 정리돼 있는데 평평한 목록으로는 찾을 수가 없었다. 영상도 같은 방식으로 묶는다.
  */
-public class MainActivity extends Activity {
+public class MainActivity extends HomeBase {
 
     private static final int REQ_PERM = 1;
     private static final int REQ_USB = 2;
@@ -109,12 +109,9 @@ public class MainActivity extends Activity {
         // 이미 열려 있어 곧바로 닫히는 창일 수 있다 (PicoStereo).
         if (!isFinishing()) current = new java.lang.ref.WeakReference<>(this);
 
-        if (getResources().getBoolean(R.bool.headset_ui)) {
-            buildHeadsetUi();
-            restorePlace();
-        } else {
-            buildTabletUi();
-        }
+        view = homeView(new HeadsetListener());
+        if (view != null) restorePlace();
+        else buildTabletUi();
 
         if (!hasStoragePermission()) {
             requestPermissions(storagePermissions(), REQ_PERM);
@@ -234,107 +231,55 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------- 헤드셋용 화면
 
-    private static final String KEY_CARDS = "list_cards";
-
-    /** 헤드셋용 목록. 태블릿 화면이면 null — 그때는 아래 것들도 전부 쓰이지 않는다. */
-    private LibraryGrid grid;
-    private final List<LibraryGrid.Row> rows = new ArrayList<>();
-    private TextView tabVideos, tabPhotos, tabUsb, backButton, viewCards, viewSimple;
-
     /**
-     * 시선과 꼬집기로 쓰는 화면. 하는 일은 태블릿 화면과 같고, 거기서 길게 눌러야 하던 것
-     * (폴더 고정, USB 둘러보기, 이어보기 지우기)과 뒤로 가기가 여기서는 보이는 버튼이다 —
-     * 헤드셋에는 안드로이드의 뒤로 버튼이 없다.
+     * 헤드셋의 첫 화면. 태블릿이면 null — 그때는 아래 것들도 전부 쓰이지 않는다. 하는 일은 태블릿
+     * 화면과 같고, 거기서 길게 눌러야 하던 것(폴더 고정, USB 둘러보기, 이어보기 지우기)과 뒤로
+     * 가기가 여기서는 보이는 버튼이다 — 헤드셋에는 안드로이드의 뒤로 버튼이 없다.
      */
-    private void buildHeadsetUi() {
-        int gap = dp(12);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF1D1E20);
-        root.setPadding(dp(28), dp(24), dp(28), dp(12));
+    private HomeView view;
+    private HomeView.Tab tab = HomeView.Tab.VIDEOS;
+    private final List<HomeView.Row> rows = new ArrayList<>();
 
-        LinearLayout tabs = headsetRow();
-        tabVideos = addPill(tabs, R.string.lib_videos, v -> showKind(MediaLibrary.Kind.VIDEO));
-        tabPhotos = addPill(tabs, R.string.lib_photos, v -> showKind(MediaLibrary.Kind.IMAGE));
-        tabUsb = addPill(tabs, R.string.lib_usb, v -> { if (!usbMode) openUsb(false); });
-        addPill(tabs, R.string.lib_open_url, v -> chooseNetworkSource());
-        tabs.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-        viewSimple = addPill(tabs, R.string.lib_simple, v -> setCards(false));
-        viewCards = addPill(tabs, R.string.lib_cards, v -> setCards(true));
-        root.addView(tabs);
-
-        LinearLayout where = headsetRow();
-        backButton = addPill(where, R.string.lib_back, v -> onBackPressed());
-        crumb = new TextView(this);
-        crumb.setTextColor(Color.WHITE);
-        crumb.setTextSize(20f);
-        crumb.setSingleLine(true);
-        crumb.setEllipsize(android.text.TextUtils.TruncateAt.START);
-        crumb.setPadding(dp(8), 0, dp(8), 0);
-        where.addView(crumb, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        usbButton = addPill(where, R.string.usb, v -> {
+    private final class HeadsetListener implements HomeView.Listener {
+        @Override public void onTab(HomeView.Tab t) {
+            switch (t) {
+                case VIDEOS: showKind(MediaLibrary.Kind.VIDEO); break;
+                case PHOTOS: showKind(MediaLibrary.Kind.IMAGE); break;
+                default:
+                    tab = t;
+                    usbMode = false;
+                    updateHeadsetBar();
+            }
+        }
+        @Override public void onOpen(int index)         { openItem(index); }
+        @Override public void onPin(int index)          { togglePin(index); }
+        @Override public void onHomeBack()              { goBack(); }
+        @Override public void onRecent(int index)       { if (index < recents.size()) openRecent(recents.get(index)); }
+        @Override public void onForgetRecent(int index) {
+            if (index >= recents.size()) return;
+            Recents.Entry e = recents.get(index).entry;
+            Recents.forget(MainActivity.this, e.key);
+            showRecent(e.photo);
+        }
+        @Override public void onPlayLink()              { askUrl(); }
+        @Override public void onShares()                { askSmbHost(); }
+        @Override public void onMediaServers()          { askDlnaHost(); }
+        @Override public void onDrive()                 { openUsb(false); }
+        @Override public void onEjectDrive() {
             if (usbMode) { releaseUsb(); return; }
             String volume = UsbLibrary.mountedVolume(MainActivity.this);
             if (volume != null) openReleaseScreen(UsbLibrary.volumeTree(volume));
             else toastLong(R.string.usb_not_attached);
-        });
-        where.setMinimumHeight(dp(56));
-        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        wp.topMargin = gap;
-        wp.bottomMargin = gap;
-        root.addView(where, wp);
-
-        recentBox = new LinearLayout(this);
-        recentBox.setOrientation(LinearLayout.VERTICAL);
-        recentBox.setVisibility(View.GONE);
-        root.addView(recentBox);
-
-        empty = new TextView(this);
-        empty.setTextColor(0xFFB5B8BD);
-        empty.setTextSize(18f);
-        empty.setGravity(Gravity.CENTER);
-        empty.setPadding(0, dp(48), 0, dp(48));
-        empty.setText(R.string.searching);
-        root.addView(empty);
-
-        grid = new LibraryGrid(this, new LibraryGrid.Listener() {
-            @Override public void onOpen(int position) { openItem(position); }
-            @Override public void onPin(int position)  { togglePin(position); }
-        });
-        grid.setPadding(0, dp(4), 0, dp(16));
-        list = grid;
-        root.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        setContentView(root);
-        setCards(getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_CARDS, false));
+        }
     }
 
-    private LinearLayout headsetRow() {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        return row;
-    }
-
-    private TextView addPill(LinearLayout row, int text, View.OnClickListener click) {
-        TextView t = LibraryGrid.pill(this, getString(text), click);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = dp(10);
-        row.addView(t, lp);
-        return t;
-    }
-
-    private void setCards(boolean on) {
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_CARDS, on).apply();
-        LibraryGrid.select(viewCards, on);
-        LibraryGrid.select(viewSimple, !on);
-        grid.setCards(on);
-    }
+    /** 이어보기 줄에 지금 나와 있는 것. */
+    private List<HomeView.Recent> recents = new ArrayList<>();
 
     private void showKind(MediaLibrary.Kind k) {
         usbMode = false;
         kind = k;
+        tab = k == MediaLibrary.Kind.IMAGE ? HomeView.Tab.PHOTOS : HomeView.Tab.VIDEOS;
         openFolder = null;
         savePlace();
         reload();
@@ -352,7 +297,7 @@ public class MainActivity extends Activity {
     private static final String KEY_LAST_FOLDER = "place_last:";
 
     private void savePlace() {
-        if (grid == null) return;
+        if (view == null) return;
         android.content.SharedPreferences.Editor e = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putString(KEY_PLACE_KIND, kind.name())
                 .putString(KEY_PLACE_FOLDER, usbMode ? null : openFolder)
@@ -373,45 +318,27 @@ public class MainActivity extends Activity {
             usbTree = tree;
             usbPathTo(doc);
         }
+        tab = usbMode ? HomeView.Tab.STORAGE
+                : kind == MediaLibrary.Kind.IMAGE ? HomeView.Tab.PHOTOS : HomeView.Tab.VIDEOS;
     }
 
-    /** 이 줄이 화면에 없으면 보이는 곳으로 옮긴다. 이미 보이면 건드리지 않는다. */
-    private void bringIntoView(int at) {
-        final int seq = ++bringSeq;
-        bringIntoView(at, seq, 6);
-    }
-
-    private int bringSeq;
-
-    /**
-     * 목록이 아직 그려지지 않았거나 그사이 다시 그려지면 옮긴 것이 사라진다. 그래서 정말
-     * 보이는지 확인하며 몇 번까지 되풀이한다. 사용자가 그사이 다른 곳으로 가면 그만둔다.
-     */
-    private void bringIntoView(final int at, final int seq, final int tries) {
-        list.postDelayed(() -> {
-            if (seq != bringSeq || at < 0 || at >= rows.size()) return;
-            int first = list.getFirstVisiblePosition(), last = list.getLastVisiblePosition();
-            boolean drawn = list.getChildCount() > 0;
-            if (drawn && at >= first && at <= last) {
-                View row = list.getChildAt(at - first);
-                if (row != null && row.getTop() >= 0 && row.getBottom() <= list.getHeight()) return;
-            }
-            // 큰 카드는 두 줄이 다 안 들어가므로 그 줄을 맨 위에 둔다.
-            if (drawn) list.setSelection(grid.getNumColumns() > 1 ? at : Math.max(0, at - 2));
-            if (tries > 0) bringIntoView(at, seq, tries - 1);
-        }, 120);
-    }
-
-    /** 화면 위쪽 버튼들을 지금 보는 것에 맞춘다. */
+    /** 첫 화면의 탭과 제목 줄을 지금 보는 것에 맞춘다. */
     private void updateHeadsetBar() {
-        if (grid == null) return;
-        LibraryGrid.select(tabVideos, !usbMode && kind == MediaLibrary.Kind.VIDEO);
-        LibraryGrid.select(tabPhotos, !usbMode && kind == MediaLibrary.Kind.IMAGE);
-        LibraryGrid.select(tabUsb, usbMode);
-        // 폴더가 하나뿐이면 바로 그 안을 보여주므로 돌아갈 곳이 없다.
-        boolean inside = usbMode || (openFolder != null && !autoOpened);
-        backButton.setVisibility(inside ? View.VISIBLE : View.GONE);
+        if (view == null) return;
+        view.showTab(tab);
+        view.showPlace(placeName, placeDetail, canGoBack(), usbMode);
     }
+
+    private String placeName = "", placeDetail = "";
+
+    private void showPlaceName(String name, String detail) {
+        placeName = name;
+        placeDetail = detail;
+        updateHeadsetBar();
+    }
+
+    /** 폴더가 하나뿐이면 바로 그 안을 보여주므로 돌아갈 곳이 없다. */
+    private boolean canGoBack() { return usbMode || (openFolder != null && !autoOpened); }
 
     private void openItem(int pos) {
         if (usbMode) {
@@ -432,8 +359,9 @@ public class MainActivity extends Activity {
         reload();
     }
 
-    private LibraryGrid.Row fileRow(String name, String detail, Uri image, boolean photo) {
-        LibraryGrid.Row r = new LibraryGrid.Row();
+    private HomeView.Row fileRow(String name, String detail, Uri image, boolean photo) {
+        HomeView.Row r = new HomeView.Row();
+        r.key = image.toString();
         r.title = name;
         r.image = image;
         r.photo = photo;
@@ -479,14 +407,14 @@ public class MainActivity extends Activity {
 
     /** 헤드셋의 비서가 부를 때. */
     void show(boolean photos) {
-        if (grid != null && hasStoragePermission()) {
+        if (view != null && hasStoragePermission()) {
             showKind(photos ? MediaLibrary.Kind.IMAGE : MediaLibrary.Kind.VIDEO);
         }
     }
 
     private void handleShareIntent(Intent intent) {
         String show = intent == null ? null : intent.getStringExtra(EXTRA_SHOW);
-        if (show != null && grid != null && hasStoragePermission()) {
+        if (show != null && view != null && hasStoragePermission()) {
             showKind(show.equals("photos") ? MediaLibrary.Kind.IMAGE : MediaLibrary.Kind.VIDEO);
             return;
         }
@@ -521,8 +449,14 @@ public class MainActivity extends Activity {
     /** 폴더 목록에서 뒤로 = 앱 종료, 파일 목록에서 뒤로 = 폴더 목록. */
     @Override
     public void onBackPressed() {
+        if (view != null && view.handleBack()) return;
+        if (!goBack()) super.onBackPressed();
+    }
+
+    /** 한 단계 위로. 더 나갈 곳이 없으면 false. */
+    private boolean goBack() {
         if (usbMode) {
-            // 한 단계 위로. 고른 폴더(뿌리)에서 더 나가면 기기 목록으로 돌아간다.
+            // 고른 폴더(뿌리)에서 더 나가면 기기 목록으로, 헤드셋에서는 저장소 탭으로 돌아간다.
             if (usbPath.size() > 1) {
                 usbPath.remove(usbPath.size() - 1);
             } else {
@@ -530,15 +464,15 @@ public class MainActivity extends Activity {
             }
             savePlace();
             reload();
-            return;
+            return true;
         }
         if (openFolder != null && !autoOpened) {
             openFolder = null;
             savePlace();
             reload();
-            return;
+            return true;
         }
-        super.onBackPressed();
+        return false;
     }
 
     /**
@@ -572,7 +506,7 @@ public class MainActivity extends Activity {
         media.addAction(Intent.ACTION_MEDIA_BAD_REMOVAL);
         media.addDataScheme("file");
         registerReceiver(mediaWatch, media);
-        if (grid != null) UsbIndex.listen(this::onUsbIndex);
+        if (view != null) UsbIndex.listen(this::onUsbIndex);
         checkUsbReleased();
         if (!hasStoragePermission()) return;
         reload();
@@ -583,7 +517,7 @@ public class MainActivity extends Activity {
 
     private void reload() {
         boolean photo = (kind == MediaLibrary.Kind.IMAGE);
-        if (grid != null) UsbIndex.update(this);
+        if (view != null) UsbIndex.update(this);
         showUsbButton();
         showRecent(photo);
         if (usbMode) {
@@ -607,7 +541,6 @@ public class MainActivity extends Activity {
                 && UsbIndex.items(kind, openFolder).isEmpty()) openFolder = null;
         if (openFolder == null) loadFolders(photo);
         else                    loadFiles(photo);
-        updateHeadsetBar();
     }
 
     /** USB 를 훑다가 더 찾았거나 다 훑었다. */
@@ -646,7 +579,7 @@ public class MainActivity extends Activity {
 
     private void loadFolders(boolean photo) {
         folders = MediaLibrary.folders(this, kind);
-        if (grid != null) addUsbFolders();
+        if (view != null) addUsbFolders();
         titles.clear();
         uris.clear();
 
@@ -658,14 +591,15 @@ public class MainActivity extends Activity {
             return;
         }
 
-        if (grid != null) crumb.setText(withScanning(getString(
-                photo ? R.string.lib_photo_folders : R.string.lib_video_folders)));
+        if (view != null) showPlaceName(getString(photo ? R.string.lib_photos : R.string.lib_videos),
+                UsbIndex.scanning() ? getString(R.string.lib_usb_scanning) : "");
         else crumb.setText(photo ? R.string.crumb_photo_folders : R.string.crumb_video_folders);
         List<String> display = new ArrayList<>();
         rows.clear();
         for (MediaLibrary.Folder f : folders) {
             display.add(f.display(this));
-            LibraryGrid.Row r = new LibraryGrid.Row();
+            HomeView.Row r = new HomeView.Row();
+            r.key = (photo ? "photos:" : "videos:") + f.path;
             r.title = MediaLibrary.shortPath(this, f.path);
             r.detail = getString(R.string.lib_count, f.count);
             r.folder = true;
@@ -677,13 +611,13 @@ public class MainActivity extends Activity {
         boolean freshList = !sameView();
         show(display, getString(UsbIndex.scanning() ? R.string.lib_usb_scanning
                 : photo ? R.string.empty_photos : R.string.empty_videos));
-        if (grid == null) return;
+        if (view == null) return;
         // 방금 나온(또는 지난번에 보던) 폴더의 줄로. USB 를 훑는 중이면 나타날 때까지 기다린다.
         if (freshList) lookForFolder = true;
         if (!lookForFolder) return;
         String last = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_LAST_FOLDER + kind.name(), null);
         for (int i = 0; last != null && i < folders.size(); i++) {
-            if (last.equals(folders.get(i).path)) { bringIntoView(i); lookForFolder = false; break; }
+            if (last.equals(folders.get(i).path)) { view.bringIntoView(i); lookForFolder = false; break; }
         }
         if (!UsbIndex.scanning()) lookForFolder = false;
     }
@@ -706,14 +640,10 @@ public class MainActivity extends Activity {
     /** 마지막으로 그 자리를 맞춰 준 파일. 사진을 넘겨 보다 돌아오면 달라져 있다. */
     private String placedAt;
 
-    private String withScanning(String where) {
-        return UsbIndex.scanning() ? where + "  ·  " + getString(R.string.lib_usb_scanning) : where;
-    }
-
     private void markLast(List<String> display, int at, boolean photo) {
         String mark = getString(photo ? R.string.folder_last_mark : R.string.folder_last_mark_video);
         display.set(at, display.get(at) + "   " + mark);
-        LibraryGrid.Row r = rows.get(at);
+        HomeView.Row r = rows.get(at);
         r.detail = r.detail.isEmpty() ? mark : mark + "  ·  " + r.detail;
     }
 
@@ -729,7 +659,7 @@ public class MainActivity extends Activity {
         uris.clear();
         List<MediaLibrary.Item> items = UsbIndex.isUsb(openFolder)
                 ? UsbIndex.items(kind, openFolder) : MediaLibrary.list(this, kind, openFolder);
-        if (grid != null && items.isEmpty() && !UsbIndex.isUsb(openFolder)) {
+        if (view != null && items.isEmpty() && !UsbIndex.isUsb(openFolder)) {
             // 지난번에 보던 폴더가 그사이 비었거나 없어졌다.
             openFolder = null;
             loadFolders(photo);
@@ -748,8 +678,9 @@ public class MainActivity extends Activity {
             String line = f == null ? it.name : it.name + "   [" + f.label(this) + "]";
             display.add(photo ? line : withProgress(line, key, it.name));
         }
-        crumb.setText(getString(grid != null ? R.string.lib_in_folder : R.string.crumb_in_folder,
-                MediaLibrary.shortPath(this, openFolder), items.size()));
+        String where = MediaLibrary.shortPath(this, openFolder);
+        if (view != null) showPlaceName(where, getString(R.string.lib_count, items.size()));
+        else crumb.setText(getString(R.string.crumb_in_folder, where, items.size()));
         // 이 폴더에서 마지막으로 본 것: 표시하고, 새로 연 폴더면 그 근처로 간다.
         boolean onUsb = UsbIndex.isUsb(openFolder);
         String lastKey = Recents.folderLastKey(this, onUsb,
@@ -761,10 +692,10 @@ public class MainActivity extends Activity {
         if (lastAt >= 0) markLast(display, lastAt, photo);
         boolean freshView = !sameView();
         show(display, getString(onUsb && UsbIndex.scanning() ? R.string.lib_usb_scanning : R.string.empty_folder));
-        if (grid != null) {
+        if (view != null) {
             // 새로 연 폴더이거나 그사이 다른 것을 봤으면 그 줄이 보이게 한다.
             if (lastAt >= 0 && focusRecent == null && (freshView || !lastKey.equals(placedAt))) {
-                bringIntoView(lastAt);
+                view.bringIntoView(lastAt);
                 placedAt = lastKey;
             }
         } else if (lastAt >= 0 && freshView && focusRecent == null) {
@@ -817,9 +748,7 @@ public class MainActivity extends Activity {
                                 runOnUiThread(new Runnable() {
                                     @Override public void run() {
                                         reload();
-                                        Toast.makeText(MainActivity.this,
-                                                getString(R.string.scanned_new, paths.length),
-                                                Toast.LENGTH_SHORT).show();
+                                        toast(getString(R.string.scanned_new, paths.length));
                                     }
                                 });
                             }
@@ -873,28 +802,101 @@ public class MainActivity extends Activity {
 
     private void show(List<String> display, String emptyText) {
         boolean keepScroll = sameView();
-        if (grid != null) {
-            grid.setRows(rows);
-        } else if (adapter == null) {
+        shownOnce   = true;
+        shownKind   = kind;
+        shownFolder = openFolder;
+        if (view != null) {
+            view.showRows(rows, emptyText, keepScroll);
+            return;
+        }
+        if (adapter == null) {
             adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1,
                     new ArrayList<String>());
             list.setAdapter(adapter);
         }
-        if (grid == null) {
-            adapter.setNotifyOnChange(false);
-            adapter.clear();
-            adapter.addAll(display);
-            adapter.notifyDataSetChanged();
-        }
+        adapter.setNotifyOnChange(false);
+        adapter.clear();
+        adapter.addAll(display);
+        adapter.notifyDataSetChanged();
         if (!keepScroll) list.setSelection(0);
-
-        shownOnce   = true;
-        shownKind   = kind;
-        shownFolder = openFolder;
 
         empty.setVisibility(display.isEmpty() ? View.VISIBLE : View.GONE);
         empty.setText(emptyText);
     }
+
+    // ------------------------------------------------------- 물음과 알림
+    //
+    // 헤드셋의 첫 화면은 안드로이드의 대화상자·토스트 대신 그 화면의 부품으로 묻고 알린다.
+
+    private void choose(String title, String[] items, HomeView.Choice c) {
+        if (view != null) { view.choose(title, items, c); return; }
+        new AlertDialog.Builder(this).setTitle(title)
+                .setItems(items, (d, which) -> c.onChosen(which)).show();
+    }
+
+    private void ask(String title, String message, HomeView.Field[] fields, String label, boolean on,
+                     int ok, HomeView.Answer a) {
+        if (view != null) {
+            view.ask(title, message == null ? "" : message, fields, label, on, getString(ok), a);
+            return;
+        }
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(20);
+        form.setPadding(pad, dp(8), pad, dp(8));
+        final EditText[] in = new EditText[fields.length];
+        for (int i = 0; i < fields.length; i++) {
+            EditText e = in[i] = new EditText(this);
+            e.setHint(fields[i].hint);
+            e.setText(fields[i].value);
+            if (fields[i].secret) {
+                e.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                        | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            } else if (fields[i].address) {
+                // URI 입력용 힌트를 줘야 한다. 안 주면 기기의 현재 입력 언어(한글 등)를
+                // 그대로 띄워서, 주소를 치는데 한글 자모가 찍히는 일이 실제로 있었다.
+                e.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                        | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+                // TYPE_TEXT_VARIATION_URI 는 자동완성/대문자화만 바꾸지, 키보드가 띄우는
+                // 언어(한글 등)는 안 바뀐다 — Gboard 가 최근에 쓴 언어를 그대로 기억해서
+                // 계속 한글로 뜬다는 사용자 보고가 있었다. 이 입력칸만 영어를 쓰라고
+                // 명시적으로 힌트를 준다(Gboard 가 이 힌트를 따른다).
+                e.setImeHintLocales(android.os.LocaleList.forLanguageTags("en"));
+            }
+            form.addView(e);
+        }
+        final CheckBox check = label == null ? null : new CheckBox(this);
+        if (check != null) {
+            check.setText(label);
+            check.setChecked(on);
+            form.addView(check);
+        }
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(title)
+                .setPositiveButton(ok, (d, w) -> {
+                    String[] values = new String[in.length];
+                    for (int i = 0; i < in.length; i++) values[i] = in[i].getText().toString();
+                    a.onAnswered(values, check != null && check.isChecked());
+                })
+                .setNegativeButton(R.string.action_cancel, null);
+        if (message != null) b.setMessage(message);
+        if (fields.length > 0 || check != null) b.setView(form);
+        b.show();
+    }
+
+    private void toast(String text) {
+        if (view != null) view.say(text);
+        else Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
+    }
+
+    private void toastLong(String text) {
+        if (view != null) view.say(text);
+        else Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+    }
+
+    private void toast(int text)     { toast(getString(text)); }
+    private void toastLong(int text) { toastLong(getString(text)); }
+
+    private static final HomeView.Field[] NO_FIELDS = {};
 
     /**
      * "URL/스트리밍 열기" 를 DLNA·SMB 까지 넓힌다 (HANDOFF 1-② 참고).
@@ -904,14 +906,11 @@ public class MainActivity extends Activity {
         final String[] items = {
                 getString(R.string.net_url), getString(R.string.net_dlna), getString(R.string.net_smb)
         };
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.open_url)
-                .setItems(items, (d, which) -> {
-                    if (which == 0) askUrl();
-                    else if (which == 1) askDlnaHost();
-                    else askSmbHost();
-                })
-                .show();
+        choose(getString(R.string.open_url), items, which -> {
+            if (which == 0) askUrl();
+            else if (which == 1) askDlnaHost();
+            else askSmbHost();
+        });
     }
 
     private static final String PREFS = "p3d";
@@ -920,44 +919,17 @@ public class MainActivity extends Activity {
     private static final String KEY_YT_QUALITY       = "yt_quality";
 
     private void askUrl() {
-        final EditText in = new EditText(this);
-        in.setHint(R.string.url_hint);
-        // URI 입력용 힌트를 줘야 한다. 안 주면 기기의 현재 입력 언어(한글 등)를
-        // 그대로 띄워서, 주소를 치는데 한글 자모가 찍히는 일이 실제로 있었다.
-        in.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        // TYPE_TEXT_VARIATION_URI 는 자동완성/대문자화만 바꾸지, 키보드가 띄우는
-        // 언어(한글 등)는 안 바뀐다 — Gboard 가 최근에 쓴 언어를 그대로 기억해서
-        // 계속 한글로 뜬다는 사용자 보고가 있었다. 이 입력칸만 영어를 쓰라고
-        // 명시적으로 힌트를 준다(Gboard 가 이 힌트를 따른다).
-        if (android.os.Build.VERSION.SDK_INT >= 24) {
-            in.setImeHintLocales(android.os.LocaleList.forLanguageTags("en"));
-        }
-
-        final CheckBox subtitleCheck = new CheckBox(this);
-        subtitleCheck.setText(R.string.yt_load_subtitle);
-        subtitleCheck.setChecked(
-                getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_YT_WANT_SUBTITLE, true));
-
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.addView(in);
-        form.addView(subtitleCheck);
-
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.dlg_url_title)
-                .setView(form)
-                .setPositiveButton(R.string.action_play, (d, w) -> {
-                    String u = in.getText().toString().trim();
+        boolean want = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_YT_WANT_SUBTITLE, true);
+        ask(getString(R.string.dlg_url_title), null,
+                new HomeView.Field[]{new HomeView.Field(getString(R.string.url_hint), "", false, true)},
+                getString(R.string.yt_load_subtitle), want, R.string.action_play, (values, wantSubtitle) -> {
+                    String u = values[0].trim();
                     if (u.isEmpty()) return;
-                    boolean wantSubtitle = subtitleCheck.isChecked();
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putBoolean(KEY_YT_WANT_SUBTITLE, wantSubtitle).apply();
                     if (YouTube.isYoutubeUrl(u)) openYoutube(u, wantSubtitle);
                     else open(Uri.parse(u), u);
-                })
-                .setNegativeButton(R.string.action_cancel, null)
-                .show();
+                });
     }
 
     /**
@@ -968,7 +940,7 @@ public class MainActivity extends Activity {
      * 손댈 것이 없다.
      */
     private void openYoutube(final String youtubeUrl, final boolean wantSubtitle) {
-        Toast.makeText(this, R.string.yt_resolving, Toast.LENGTH_SHORT).show();
+        toast(R.string.yt_resolving);
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
@@ -979,9 +951,7 @@ public class MainActivity extends Activity {
                 } catch (final Exception e) {
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
-                            Toast.makeText(MainActivity.this,
-                                    getString(R.string.yt_failed, e.getMessage()),
-                                    Toast.LENGTH_LONG).show();
+                            toastLong(getString(R.string.yt_failed, e.getMessage()));
                         }
                     });
                 }
@@ -1015,9 +985,7 @@ public class MainActivity extends Activity {
                     ? getString(R.string.yt_marked_default, q.label) : q.label;
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.yt_pick_quality)
-                .setItems(items, (d, which) -> {
+        choose(getString(R.string.yt_pick_quality), items, which -> {
                     YouTube.Quality q = qualities.get(which);
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putString(KEY_YT_QUALITY, qualityKey(q)).apply();
@@ -1026,8 +994,7 @@ public class MainActivity extends Activity {
                     } else {
                         open(q.playUri(), p.title, null);
                     }
-                })
-                .show();
+                });
     }
 
     private static final java.util.regex.Pattern HEIGHT_PREFIX =
@@ -1064,30 +1031,26 @@ public class MainActivity extends Activity {
                     ? getString(R.string.yt_marked_default, c.label) : c.label;
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.yt_pick_caption)
-                .setItems(items, (d, which) -> {
+        choose(getString(R.string.yt_pick_caption), items, which -> {
                     if (which == 0) { open(q.playUri(), p.title, null); return; }
                     final YouTube.Caption c = captions.get(which - 1);
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putString(KEY_YT_CAPTION_LANG, c.code).apply();
-                    Toast.makeText(this, R.string.yt_resolving, Toast.LENGTH_SHORT).show();
+                    toast(R.string.yt_resolving);
                     new Thread(new Runnable() {
                         @Override public void run() {
                             final java.io.File f = YouTube.downloadCaption(MainActivity.this, c);
                             runOnUiThread(new Runnable() {
                                 @Override public void run() {
                                     if (f == null) {
-                                        Toast.makeText(MainActivity.this, R.string.yt_caption_failed,
-                                                Toast.LENGTH_LONG).show();
+                                        toastLong(R.string.yt_caption_failed);
                                     }
                                     open(q.playUri(), p.title, f != null ? f.getAbsolutePath() : null);
                                 }
                             });
                         }
                     }, "yt-caption").start();
-                })
-                .show();
+                });
     }
 
     // ------------------------------------------------------------ DLNA
@@ -1099,7 +1062,7 @@ public class MainActivity extends Activity {
     // 그대로 연다 — 재생 엔진은 손댈 것이 없다.
 
     private void askDlnaHost() {
-        Toast.makeText(this, R.string.dlna_searching, Toast.LENGTH_SHORT).show();
+        toast(R.string.dlna_searching);
         new Thread(new Runnable() {
             @Override public void run() {
                 final List<Ssdp.Device> devices = Ssdp.discover(MainActivity.this, 3000);
@@ -1122,29 +1085,21 @@ public class MainActivity extends Activity {
         }
         items[devices.size()] = getString(R.string.net_manual_entry);
 
-        new AlertDialog.Builder(this)
-                .setTitle(devices.isEmpty() ? getString(R.string.dlna_none_found)
-                        : getString(R.string.net_dlna))
-                .setItems(items, (d, which) -> {
+        choose(getString(devices.isEmpty() ? R.string.dlna_none_found : R.string.net_dlna), items, which -> {
                     if (which == devices.size()) {
                         askDlnaHostManual();
                     } else {
                         Ssdp.Device dev = devices.get(which);
                         startDlnaBrowseFromLocation(dev.location, items[which]);
                     }
-                })
-                .show();
+                });
     }
 
     private void askDlnaHostManual() {
-        final EditText in = new EditText(this);
-        in.setHint(R.string.dlna_host_hint);
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.net_dlna)
-                .setMessage(R.string.dlna_common_ports)
-                .setView(in)
-                .setPositiveButton(R.string.action_next, (d, w) -> {
-                    String hp = in.getText().toString().trim();
+        ask(getString(R.string.net_dlna), getString(R.string.dlna_common_ports),
+                new HomeView.Field[]{new HomeView.Field(getString(R.string.dlna_host_hint), "", false, true)},
+                null, false, R.string.action_next, (values, x) -> {
+                    String hp = values[0].trim();
                     if (hp.isEmpty()) return;
                     String host = hp;
                     int port = 8200;                    // MiniDLNA 기본값
@@ -1155,13 +1110,11 @@ public class MainActivity extends Activity {
                         catch (NumberFormatException ignored) { }
                     }
                     startDlnaBrowse(host, port);
-                })
-                .setNegativeButton(R.string.action_cancel, null)
-                .show();
+                });
     }
 
     private void startDlnaBrowseFromLocation(final String descriptionUrl, final String title) {
-        Toast.makeText(this, R.string.dlna_connecting, Toast.LENGTH_SHORT).show();
+        toast(R.string.dlna_connecting);
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
@@ -1178,7 +1131,7 @@ public class MainActivity extends Activity {
 
     /** "직접 입력" 경로. description.xml 이 "/description.xml" 에 있다고 가정한다. */
     private void startDlnaBrowse(final String host, final int port) {
-        Toast.makeText(this, R.string.dlna_connecting, Toast.LENGTH_SHORT).show();
+        toast(R.string.dlna_connecting);
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
@@ -1212,13 +1165,12 @@ public class MainActivity extends Activity {
     }
 
     private void dlnaFailed(Exception e) {
-        Toast.makeText(this, getString(R.string.dlna_failed, NetException.reason(this, e)),
-                Toast.LENGTH_LONG).show();
+        toastLong(getString(R.string.dlna_failed, NetException.reason(this, e)));
     }
 
     private void showDlnaItems(final String controlUrl, String title, final List<Dlna.Item> items) {
         if (items.isEmpty()) {
-            Toast.makeText(this, R.string.dlna_empty, Toast.LENGTH_SHORT).show();
+            toast(R.string.dlna_empty);
             return;
         }
         final String[] names = new String[items.size()];
@@ -1226,14 +1178,11 @@ public class MainActivity extends Activity {
             Dlna.Item it = items.get(i);
             names[i] = it.container ? "📁 " + it.title : it.title;
         }
-        new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setItems(names, (d, which) -> {
+        choose(title, names, which -> {
                     Dlna.Item it = items.get(which);
                     if (it.container) dlnaBrowseTo(controlUrl, it.id, it.title);
                     else open(Uri.parse(it.url), it.title);
-                })
-                .show();
+                });
     }
 
     // ------------------------------------------------------------ SMB
@@ -1245,7 +1194,7 @@ public class MainActivity extends Activity {
     // 재생 자체(DataSource)는 SmbDataSource(엔진 쪽)가 맡고 여기서는 목록만 본다.
 
     private void askSmbHost() {
-        Toast.makeText(this, R.string.smb_searching, Toast.LENGTH_SHORT).show();
+        toast(R.string.smb_searching);
         SmbDiscovery.discover(this, 3000, new SmbDiscovery.Callback() {
             @Override public void onFinished(List<SmbDiscovery.Host> hosts) {
                 showSmbHostPicker(hosts);
@@ -1261,28 +1210,21 @@ public class MainActivity extends Activity {
         }
         items[hosts.size()] = getString(R.string.net_manual_entry);
 
-        new AlertDialog.Builder(this)
-                .setTitle(hosts.isEmpty() ? getString(R.string.smb_none_found)
-                        : getString(R.string.net_smb))
-                .setItems(items, (d, which) -> {
+        choose(getString(hosts.isEmpty() ? R.string.smb_none_found : R.string.net_smb), items, which -> {
                     if (which == hosts.size()) {
                         askSmbHostManual();
                     } else {
                         SmbDiscovery.Host h = hosts.get(which);
                         askSmbCredentials(h.address, h.port > 0 ? h.port : 445);
                     }
-                })
-                .show();
+                });
     }
 
     private void askSmbHostManual() {
-        final EditText in = new EditText(this);
-        in.setHint(R.string.smb_host_hint);
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.net_smb)
-                .setView(in)
-                .setPositiveButton(R.string.action_next, (d, w) -> {
-                    String hp = in.getText().toString().trim();
+        ask(getString(R.string.net_smb), null,
+                new HomeView.Field[]{new HomeView.Field(getString(R.string.smb_host_hint), "", false, true)},
+                null, false, R.string.action_next, (values, x) -> {
+                    String hp = values[0].trim();
                     if (hp.isEmpty()) return;
                     String host = hp;
                     int port = 445;
@@ -1293,44 +1235,26 @@ public class MainActivity extends Activity {
                         catch (NumberFormatException ignored) { }
                     }
                     askSmbCredentials(host, port);
-                })
-                .setNegativeButton(R.string.action_cancel, null)
-                .show();
+                });
     }
 
     private void askSmbCredentials(final String host, final int port) {
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(20);
-        form.setPadding(pad, dp(8), pad, dp(8));
-
-        final EditText user = addField(form, R.string.smb_user_hint, false);
-        final EditText pass = addField(form, R.string.smb_pass_hint, true);
-
         // 이 호스트로 전에 로그인한 적이 있으면 미리 채워 둔다 — 매번 다시
         // 입력하지 않아도 되게 (사용자 요청).
         SmbCredentials.Entry saved = SmbCredentials.find(this, host);
-        if (saved != null) {
-            user.setText(saved.user);
-            pass.setText(saved.pass);
-        }
-
-        new AlertDialog.Builder(this)
-                .setTitle(host)
-                .setView(form)
-                .setPositiveButton(R.string.action_connect, (d, w) -> {
-                    String u = user.getText().toString().trim();
-                    String pw = pass.getText().toString();
-                    if (!u.isEmpty()) SmbCredentials.save(this, host, u, pw, null);
-                    startSmbShareList(host, port, u, pw);
-                })
-                .setNegativeButton(R.string.action_cancel, null)
-                .show();
+        ask(host, null, new HomeView.Field[]{
+                        new HomeView.Field(getString(R.string.smb_user_hint), saved == null ? "" : saved.user, false, false),
+                        new HomeView.Field(getString(R.string.smb_pass_hint), saved == null ? "" : saved.pass, true, false)},
+                null, false, R.string.action_connect, (values, x) -> {
+                    String u = values[0].trim();
+                    if (!u.isEmpty()) SmbCredentials.save(this, host, u, values[1], null);
+                    startSmbShareList(host, port, u, values[1]);
+                });
     }
 
     private void startSmbShareList(final String host, final int port,
                                     final String user, final String pass) {
-        Toast.makeText(this, R.string.smb_connecting, Toast.LENGTH_SHORT).show();
+        toast(R.string.smb_connecting);
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
@@ -1341,10 +1265,8 @@ public class MainActivity extends Activity {
                 } catch (final Exception e) {
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
-                            Toast.makeText(MainActivity.this,
-                                    getString(R.string.smb_failed,
-                                            NetException.reason(MainActivity.this, e)),
-                                    Toast.LENGTH_LONG).show();
+                            toastLong(getString(R.string.smb_failed,
+                                            NetException.reason(MainActivity.this, e)));
                         }
                     });
                 }
@@ -1355,33 +1277,19 @@ public class MainActivity extends Activity {
     private void showSmbShareList(final String host, final int port,
                                    final String user, final String pass, final List<String> shares) {
         if (shares.isEmpty()) {
-            Toast.makeText(this, R.string.smb_no_shares, Toast.LENGTH_LONG).show();
+            toastLong(R.string.smb_no_shares);
             return;
         }
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.smb_pick_share)
-                .setItems(shares.toArray(new String[0]), (d, which) -> {
+        choose(getString(R.string.smb_pick_share), shares.toArray(new String[0]), which -> {
                     String share = shares.get(which);
                     // 계정은 이미 askSmbCredentials() 에서 저장했다 — 여기선 공유만 고른다.
                     startSmbBrowse(host, port, share, user, pass, "");
-                })
-                .show();
-    }
-
-    private EditText addField(LinearLayout parent, int hintRes, boolean password) {
-        EditText e = new EditText(this);
-        e.setHint(hintRes);
-        if (password) {
-            e.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                    | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        }
-        parent.addView(e);
-        return e;
+                });
     }
 
     private void startSmbBrowse(final String host, final int port, final String share,
                                  final String user, final String pass, final String path) {
-        Toast.makeText(this, R.string.smb_connecting, Toast.LENGTH_SHORT).show();
+        toast(R.string.smb_connecting);
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
@@ -1395,10 +1303,8 @@ public class MainActivity extends Activity {
                 } catch (final Exception e) {
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
-                            Toast.makeText(MainActivity.this,
-                                    getString(R.string.smb_failed,
-                                            NetException.reason(MainActivity.this, e)),
-                                    Toast.LENGTH_LONG).show();
+                            toastLong(getString(R.string.smb_failed,
+                                            NetException.reason(MainActivity.this, e)));
                         }
                     });
                 }
@@ -1410,7 +1316,7 @@ public class MainActivity extends Activity {
                                final String user, final String pass, final String path,
                                final List<SmbBrowser.Entry> entries) {
         if (entries.isEmpty()) {
-            Toast.makeText(this, R.string.smb_empty, Toast.LENGTH_SHORT).show();
+            toast(R.string.smb_empty);
             return;
         }
         final String[] names = new String[entries.size()];
@@ -1418,9 +1324,7 @@ public class MainActivity extends Activity {
             SmbBrowser.Entry e = entries.get(i);
             names[i] = e.directory ? "📁 " + e.name : e.name;
         }
-        new AlertDialog.Builder(this)
-                .setTitle(path.isEmpty() ? share : path)
-                .setItems(names, (d, which) -> {
+        choose(path.isEmpty() ? share : path, names, which -> {
                     SmbBrowser.Entry e = entries.get(which);
                     String childPath = path.isEmpty() ? e.name : path + "\\" + e.name;
                     if (e.directory) {
@@ -1429,8 +1333,7 @@ public class MainActivity extends Activity {
                         Uri uri = SmbUri.build(host, port, share, childPath, user, pass);
                         open(uri, e.name);
                     }
-                })
-                .show();
+                });
     }
 
     // ------------------------------------------------------------- USB
@@ -1440,22 +1343,18 @@ public class MainActivity extends Activity {
      * 꽂은 USB 는 일반 목록에 안 잡혀서(UsbLibrary 주석) 이 길로만 읽힌다.
      */
     private void openUsb(boolean repick) {
-        Uri tree = repick ? null : grid == null ? UsbLibrary.savedTree(this)
+        Uri tree = repick ? null : view == null ? UsbLibrary.savedTree(this)
                 : UsbLibrary.treeFor(this, UsbLibrary.mountedVolume(this));
         if (tree == null) {
             if (repick) {
-                Toast.makeText(this, R.string.usb_pick_hint, Toast.LENGTH_LONG).show();
+                toastLong(R.string.usb_pick_hint);
                 pickUsb();
                 return;
             }
             // 처음 한 번은 안드로이드의 허락 창(파일 선택 화면)을 거쳐야 한다. 그 창이 무엇인지
             // 모르면 USB 를 눌렀는데 엉뚱한 파일 앱이 열린 것처럼 보이므로 먼저 알린다.
-            new AlertDialog.Builder(this)
-                    .setTitle(R.string.usb_first_title)
-                    .setMessage(R.string.usb_first_msg)
-                    .setPositiveButton(R.string.usb_first_go, (d, w) -> pickUsb())
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
+            ask(getString(R.string.usb_first_title), getString(R.string.usb_first_msg), NO_FIELDS,
+                    null, false, R.string.usb_first_go, (values, x) -> pickUsb());
             return;
         }
         enterUsb(tree);
@@ -1465,7 +1364,7 @@ public class MainActivity extends Activity {
         try {
             startActivityForResult(UsbLibrary.pickIntent(this), REQ_USB);
         } catch (Exception e) {
-            Toast.makeText(this, R.string.usb_no_access, Toast.LENGTH_LONG).show();
+            toastLong(R.string.usb_no_access);
         }
     }
 
@@ -1474,11 +1373,12 @@ public class MainActivity extends Activity {
         usbPath.clear();
         usbPath.add(new String[]{UsbLibrary.rootDocId(tree), getString(R.string.usb_root)});
         usbMode = true;
+        tab = HomeView.Tab.STORAGE;
         usbEnteredAt = android.os.SystemClock.elapsedRealtime();
         savePlace();
         reload();
         // 지금 USB 를 보고 있다는 것과 빼는 법을 처음에 알린다 (경로 줄에도 늘 적혀 있다).
-        if (UsbLibrary.removable(tree)) toastLong(R.string.usb_entered);
+        if (view == null && UsbLibrary.removable(tree)) toastLong(R.string.usb_entered);
     }
 
     // ---- USB 해제 ----
@@ -1501,8 +1401,7 @@ public class MainActivity extends Activity {
         final int seq = ++recentSeq;
         final List<Recents.Entry> last = Recents.last(this, photo);
         if (last.isEmpty()) {
-            recentBox.removeAllViews();
-            recentBox.setVisibility(View.GONE);
+            showRecentRows(Collections.<Recents.Entry>emptyList(), Collections.<Boolean>emptyList());
             return;
         }
         new Thread(new Runnable() {
@@ -1523,13 +1422,39 @@ public class MainActivity extends Activity {
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (seq != recentSeq || isFinishing()) return;
-                        recentBox.removeAllViews();
-                        for (int i = 0; i < rows.size(); i++) addRecentRow(rows.get(i), ready.get(i));
-                        recentBox.setVisibility(rows.isEmpty() ? View.GONE : View.VISIBLE);
+                        showRecentRows(rows, ready);
                     }
                 });
             }
         }, "recent").start();
+    }
+
+    private void showRecentRows(List<Recents.Entry> entries, List<Boolean> ready) {
+        if (view == null) {
+            recentBox.removeAllViews();
+            for (int i = 0; i < entries.size(); i++) addRecentRow(entries.get(i), ready.get(i));
+            recentBox.setVisibility(entries.isEmpty() ? View.GONE : View.VISIBLE);
+            return;
+        }
+        recents = new ArrayList<>();
+        for (int i = 0; i < entries.size(); i++) {
+            Recents.Entry e = entries.get(i);
+            HomeView.Recent r = new HomeView.Recent();
+            r.entry = e;
+            r.ready = ready.get(i);
+            String where = e.photo ? e.note : Recents.progress(this, e.key, e.title).replace("▸ ", "");
+            if (!r.ready) where = getString(R.string.recent_usb_away);
+            r.row = fileRow(e.title, where == null ? "" : where, e.uri, e.photo);
+            if (!e.photo) r.progress = Recents.share(this, e.key, e.title);
+            recents.add(r);
+        }
+        view.showRecents(recents);
+    }
+
+    private void openRecent(HomeView.Recent r) {
+        if (!r.ready) { toastLong(R.string.recent_plug_usb); return; }
+        goToFolderOf(r.entry);
+        startActivity(Recents.playerIntent(this, r.entry));
     }
 
     /** 다음에 목록을 그릴 때 이 파일(또는 그사이 마지막으로 본 파일) 자리로 간다. */
@@ -1542,14 +1467,16 @@ public class MainActivity extends Activity {
     private void goToFolderOf(Recents.Entry e) {
         focusRecent = e;
         kind = e.photo ? MediaLibrary.Kind.IMAGE : MediaLibrary.Kind.VIDEO;
+        tab = e.photo ? HomeView.Tab.PHOTOS : HomeView.Tab.VIDEOS;
         if (!e.usb()) {
             usbMode = false;
             openFolder = e.folder;
             savePlace();
             return;
         }
-        if (grid != null && e.usbDoc != null && !usbMode) {
+        if (view != null && e.usbDoc != null) {
             // 헤드셋에서는 USB 의 것도 영상·사진 목록 안에 있다.
+            usbMode = false;
             openFolder = UsbIndex.folderOf(e.usbDoc);
             savePlace();
             return;
@@ -1584,10 +1511,14 @@ public class MainActivity extends Activity {
         // 사진은 넘겨 보다 다른 장에서 돌아올 수 있다: 마지막으로 본 장을 먼저 찾는다.
         for (Recents.Entry l : Recents.last(this, e.photo)) {
             int at = l.usb() == e.usb() ? keys.indexOf(l.key) : -1;
-            if (at >= 0) { list.setSelection(at); return; }
+            if (at >= 0) { goToRow(at); return; }
         }
         int at = keys.indexOf(e.key);          // 다 봐서 기록이 없어진 영상
-        if (at >= 0) list.setSelection(at);
+        if (at >= 0) goToRow(at);
+    }
+
+    private void goToRow(int at) {
+        if (view != null) view.bringIntoView(at); else list.setSelection(at);
     }
 
     private void addRecentRow(final Recents.Entry e, final boolean ready) {
@@ -1638,26 +1569,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(4);
-        lp.bottomMargin = dp(grid != null ? 10 : 4);
-        if (grid != null) {
-            // 길게 눌러 지우던 것을 옆의 버튼으로 꺼낸다. 줄 자체를 끄는 것은 재생 화면 설정에 있다.
-            t.setTextSize(18f);
-            t.setGravity(Gravity.CENTER_VERTICAL);
-            t.setBackground(LibraryGrid.surface(0xFF1F4E5A, dp(16)));
-            t.setClipToOutline(true);
-            LinearLayout line = headsetRow();
-            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, dp(60), 1f);
-            tp.rightMargin = dp(10);
-            line.addView(t, tp);
-            TextView forget = LibraryGrid.pill(this, "✕", v -> {
-                Recents.forget(this, e.key);
-                showRecent(e.photo);
-            });
-            forget.setContentDescription(getString(R.string.lib_forget));
-            line.addView(forget);
-            recentBox.addView(line, lp);
-            return;
-        }
+        lp.bottomMargin = dp(4);
         recentBox.addView(t, lp);
     }
 
@@ -1670,11 +1582,10 @@ public class MainActivity extends Activity {
     /** USB 를 보는 동안에는 버튼 둘째 줄에 "한 번 더: 해제"를 작게 적는다. */
     /** 버튼 이름이 곧 하는 일(USB 안전제거)이다. 꽂힌 드라이브가 없으면 흐리게 둔다. */
     private void showUsbButton() {
-        if (usbButton == null) return;
+        if (usbButton == null && view == null) return;
         boolean drive = usbMode || UsbLibrary.mountedVolume(this) != null;
-        if (grid != null) {
-            usbButton.setVisibility(drive ? View.VISIBLE : View.GONE);
-            tabUsb.setVisibility(drive ? View.VISIBLE : View.GONE);
+        if (view != null) {
+            view.showDrive(drive);
             return;
         }
         usbButton.setAlpha(drive ? 1f : 0.45f);
@@ -1748,16 +1659,12 @@ public class MainActivity extends Activity {
         }, "usb-check").start();
     }
 
-    private void toastLong(int text) {
-        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
-    }
-
     @Override
     protected void onActivityResult(int req, int result, Intent data) {
         super.onActivityResult(req, result, data);
         if (req != REQ_USB || result != RESULT_OK || data == null || data.getData() == null) return;
         UsbLibrary.saveTree(this, data.getData());
-        if (grid == null) {
+        if (view == null) {
             enterUsb(data.getData());
             return;
         }
@@ -1782,12 +1689,12 @@ public class MainActivity extends Activity {
             where.append(p[1]);
         }
         // 경로 줄 끝에 빼는 법을 붙여 둔다: 버튼의 작은 둘째 줄만으로는 눈에 잘 안 띈다.
-        if (grid == null && UsbLibrary.removable(tree)) {
+        if (view == null && UsbLibrary.removable(tree)) {
             where.append("   ·   ").append(getString(R.string.usb_crumb_release));
         }
         final String crumbText = where.toString();
-        final int crumbRes = grid != null ? R.string.lib_in_folder : R.string.crumb_in_folder;
-        crumb.setText(getString(crumbRes, crumbText, 0));
+        if (view != null) showPlaceName(here[1], "");
+        else crumb.setText(getString(R.string.crumb_in_folder, crumbText, 0));
         new Thread(new Runnable() {
             @Override public void run() {
                 final List<UsbLibrary.Entry> entries = UsbLibrary.children(MainActivity.this, tree, here[0]);
@@ -1795,7 +1702,7 @@ public class MainActivity extends Activity {
                     @Override public void run() {
                         if (seq != usbLoadSeq || !usbMode) return;
                         // 볼 것이 없는 폴더는 숨긴다. 훑는 중에는 찾은 것부터 나온다.
-                        if (grid != null && UsbIndex.active()) {
+                        if (view != null && UsbIndex.active()) {
                             entries.removeIf(e -> e.dir && !UsbIndex.hasMedia(e.docId));
                         }
                         usbEntries = entries;
@@ -1807,7 +1714,8 @@ public class MainActivity extends Activity {
                         for (UsbLibrary.Entry e : entries) {
                             if (e.dir) {
                                 display.add("📁 " + e.name);
-                                LibraryGrid.Row r = new LibraryGrid.Row();
+                                HomeView.Row r = new HomeView.Row();
+                                r.key = "usb:" + e.docId;
                                 r.title = e.name;
                                 r.folder = true;
                                 rows.add(r);
@@ -1839,15 +1747,25 @@ public class MainActivity extends Activity {
                                 || Recents.folderLastTime(MainActivity.this, true, here[0], false)
                                 > Recents.folderLastTime(MainActivity.this, true, here[0], true));
                         int lastAt = videoLater ? videoAt : photoAt;
-                        crumb.setText(grid == null ? getString(crumbRes, crumbText, files)
-                                : withScanning(getString(crumbRes, crumbText, files)));
+                        if (view == null) crumb.setText(getString(R.string.crumb_in_folder, crumbText, files));
+                        else showPlaceName(here[1], getString(R.string.lib_count, files)
+                                + (UsbIndex.scanning() ? "  ·  " + getString(R.string.lib_usb_scanning) : ""));
                         openFolder = null;
-                        show(display, getString(grid != null && UsbIndex.scanning()
-                                ? R.string.lib_usb_scanning : R.string.usb_empty));
+                        if (view != null) {
+                            view.showRows(rows, getString(UsbIndex.scanning()
+                                    ? R.string.lib_usb_scanning : R.string.usb_empty), here[0].equals(usbShownDoc));
+                            shownOnce = false;      // 다음에 영상·사진 목록은 새로 여는 것이다
+                        } else {
+                            show(display, getString(R.string.usb_empty));
+                        }
                         // 다른 USB 폴더로 옮겼으면 맨 위부터. 플레이어에서 돌아온 같은
                         // 폴더면 보던 자리 그대로 (show 의 sameView 는 USB 폴더를 모른다).
                         if (!here[0].equals(usbShownDoc)) {
-                            list.setSelection(lastAt >= 0 && focusRecent == null ? Math.max(0, lastAt - 2) : 0);
+                            if (view == null) {
+                                list.setSelection(lastAt >= 0 && focusRecent == null ? Math.max(0, lastAt - 2) : 0);
+                            } else if (lastAt >= 0) {
+                                view.bringIntoView(lastAt);
+                            }
                         }
                         usbShownDoc = here[0];
                         if (focusRecent != null) {
