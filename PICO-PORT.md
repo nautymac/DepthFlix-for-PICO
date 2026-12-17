@@ -173,3 +173,20 @@ PICO 는 변환기를 Spatial SDK 가 아니라 자체 영상 플레이어(`com.
 
 확인 못 함: 변환기가 실제로 쌍을 만드는 것(헤드셋 필요), 유튜브 링크(에뮬레이터에서 yt-dlp 미시험),
 SMB·DLNA·USB, 자막, 화면 창을 재생 중에 닫았을 때.
+
+## 웹 엔진 둘 (2026-12-17)
+
+구글은 WebView 에서 하는 로그인을 막는다. 그래서 YouTube(와 그 로그인, 시험 중인 넷플릭스)는 Firefox 엔진인
+**GeckoView** 로 열고, 나머지(Prime Video 포함)는 전처럼 WebView 로 연다. `WebEngine.kt` 가 둘의 공통 모양,
+`GeckoEngine.kt` 가 Gecko 쪽이다. 어느 주소가 어디로 가는지는 `WebPlayer.wantsGecko`.
+
+- 빌드: `-Ptrial` 을 붙이면 쓰던 앱 옆에 따로 깔리는 "DepthFlix 시험판"(`com.nauty.p3d.pico.trial`)이 된다. APK 는 약 170MB (libxul).
+- GeckoView 는 `@aar` 로 엔진만 받는다. 딸려 오는 Kotlin 2.4 / media3 1.11 은 Spatial SDK, 재생기와 맞지 않는다.
+- 3D 화면: 전체 화면이 되면 세션을 GeckoView 에서 떼어 화면의 Surface 에 바로 그리게 한다 (`acquireDisplay`). 떼는 동안
+  `setKeepActive(true)` 를 걸지 않으면 페이지가 "안 보임"이 되어 전체 화면을 푼다.
+- YouTube 는 창이 좁아지면 플레이어를 옮기고, 옮겨진 영상은 전체 화면에서 빠진다. 그래서 YouTube 자신의 전체 화면 버튼을 누른다.
+- 키보드: PICO OS 는 `onCheckIsTextEditor()` 가 참인 뷰에만, 키보드를 청한 **뒤**의 첫 연결에서 키보드를 띄운다. GeckoView 는 둘 다 안 해서 `PageView`/`Keyboard` 가 한다.
+- 페이지 안의 스크립트는 내장 확장(`assets/gecko/bridge`)이 실행한다. 로그인 페이지에는 들어가지 않는다.
+- 에뮬레이터: arm64 번역기가 libxul 의 캐시 명령(`dc civac`, `ic ivau`)과 JIT 를 못 돌린다. `tools/emupatch.py` 로 그 명령을 뺀 시험용 APK 를 만들고,
+  `tools/gecko-emulator.yaml` 을 `/data/local/tmp/<패키지>-geckoview-config.yaml` 로 넣은 뒤 `am set-debug-app --persistent <패키지>`. 헤드셋에는 필요 없다.
+  에뮬레이터에는 Widevine 도, 2D→3D 변환기도 없다. 영상이 초록 격자로 깨질 때가 있는데 헤드셋에서 확인할 것.

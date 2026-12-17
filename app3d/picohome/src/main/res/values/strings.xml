@@ -18,6 +18,7 @@
     <string name="home_sites">Watch in 3D</string>
     <string name="home_site_youtube">Videos and 3D videos</string>
     <string name="home_site_prime">Films and series</string>
+    <string name="home_site_netflix">On trial: may not play</string>
     <string name="home_direct">Without the browser</string>
     <string name="home_link">Play a link</string>
     <string name="home_link_about">A YouTube or video address, with its quality to choose</string>

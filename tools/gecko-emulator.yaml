@@ -1,0 +1,8 @@
+prefs:
+  javascript.options.blinterp: false
+  javascript.options.baselinejit: false
+  javascript.options.ion: false
+  javascript.options.native_regexp: false
+  javascript.options.wasm_baselinejit: false
+  javascript.options.wasm_optimizingjit: false
+  javascript.options.asmjs: false
