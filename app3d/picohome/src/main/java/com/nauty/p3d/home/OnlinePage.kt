@@ -70,12 +70,6 @@ private val SITES =
             PRIME,
             listOf(Color(0xFF0B3A66), Color(0xFF1683C7)),
         ),
-        Site(
-            "Netflix",
-            R.string.home_site_netflix,
-            "https://www.netflix.com/",
-            listOf(Color(0xFF1B1B1B), Color(0xFF5E0B10)),
-        ),
     )
 
 /** Where the web begins: the sites worth watching in 3D, and an address for any other. */

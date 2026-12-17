@@ -576,8 +576,7 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
 
         /**
          * YouTube is worth signing in to, and Google refuses that to a WebView. Everything else goes
-         * to the WebView: it is there already, and Prime Video is known to play in it. Netflix
-         * does not play in the WebView; whether it does in Gecko is being tried.
+         * to the WebView: it is there already, and Prime Video is known to play in it.
          */
         internal fun wantsGecko(address: String): Boolean {
             val host =
@@ -585,7 +584,7 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
             return GECKO_HOSTS.any { host == it || host.endsWith(".$it") }
         }
 
-        private val GECKO_HOSTS = listOf("youtube.com", "youtu.be", "accounts.google.com", "netflix.com", "localhost")
+        private val GECKO_HOSTS = listOf("youtube.com", "youtu.be", "accounts.google.com", "localhost")
 
         internal fun addressOf(text: String): String =
             when {
