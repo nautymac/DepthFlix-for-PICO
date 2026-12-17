@@ -106,6 +106,14 @@ public class MainActivity extends HomeBase {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        // 헤드셋에서는 singleTask 가 듣지 않아, 열려 있는데 링크를 공유받으면 같은 창에 하나 더
+        // 만들어진다. 열려 있던 쪽이 받는다.
+        MainActivity open = alive();
+        if (open != null && open != this && open.getTaskId() == getTaskId()) {
+            open.handleShareIntent(getIntent());
+            finish();
+            return;
+        }
         // 이미 열려 있어 곧바로 닫히는 창일 수 있다 (PicoStereo).
         if (!isFinishing()) current = new java.lang.ref.WeakReference<>(this);
 
