@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,7 +29,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -51,9 +49,6 @@ import com.pico.spatial.ui.foundation.hover.spatialHoverEffect
 import com.pico.spatial.ui.foundation.window.Augment
 import com.pico.spatial.ui.foundation.window.AugmentContentAlignment
 
-/** Stands for the address of the country that was chosen ([PrimeRegion]). */
-private const val PRIME = "prime"
-
 private class Site(val name: String, val about: Int, val address: String, val colors: List<Color>)
 
 private val SITES =
@@ -67,7 +62,7 @@ private val SITES =
         Site(
             "Prime Video",
             R.string.home_site_prime,
-            PRIME,
+            "https://www.primevideo.com/",
             listOf(Color(0xFF0B3A66), Color(0xFF1683C7)),
         ),
     )
@@ -92,48 +87,17 @@ internal fun OnlinePage(home: HomeUi) {
         ) {
             SectionTitle(R.string.home_sites)
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                val context = LocalContext.current
-                var region by remember { mutableStateOf(PrimeRegion.saved(context)) }
-                val regionTitle = stringResource(R.string.prime_region)
-                val regions = PrimeRegion.entries.map { stringResource(it.label) }
-                val chooseRegion = {
-                    home.choose(regionTitle, regions) { index ->
-                        val chosen = PrimeRegion.entries[index]
-                        PrimeRegion.save(context, chosen)
-                        region = chosen
-                        home.openPage(chosen.address)
-                    }
-                }
                 SITES.forEach { site ->
-                    val prime = site.address == PRIME
                     Column(
                         Modifier.weight(1f)
                             .height(220.dp)
                             .clip(CARD)
                             .background(Brush.linearGradient(site.colors))
                             .spatialHoverEffect()
-                            .clickable {
-                                if (!prime) home.openPage(site.address)
-                                else region?.let { home.openPage(it.address) } ?: chooseRegion()
-                            }
+                            .clickable { home.openPage(site.address) }
                             .padding(28.dp),
                         verticalArrangement = Arrangement.Bottom,
                     ) {
-                        region?.takeIf { prime }?.let { chosen ->
-                            Button(
-                                onClick = chooseRegion,
-                                size = ButtonDefaults.Regular,
-                                colors =
-                                    ButtonDefaults.buttonColors(
-                                        containerColor = Color.Black.copy(alpha = .25f),
-                                        contentColor = Color.White,
-                                    ),
-                                modifier = Modifier.align(Alignment.End),
-                            ) {
-                                Text(regions[chosen.ordinal], maxLines = 1)
-                            }
-                            Spacer(Modifier.weight(1f))
-                        }
                         Text(
                             site.name,
                             style = PicoTheme.typography.headlineLarge,

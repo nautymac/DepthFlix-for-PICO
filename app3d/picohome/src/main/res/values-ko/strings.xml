@@ -18,12 +18,6 @@
     <string name="home_sites">3D로 보기</string>
     <string name="home_site_youtube">영상과 3D 영상</string>
     <string name="home_site_prime">영화와 시리즈</string>
-    <string name="prime_region">Prime Video 가입 국가</string>
-    <string name="prime_japan">일본</string>
-    <string name="prime_usa">미국</string>
-    <string name="prime_uk">영국</string>
-    <string name="prime_germany">독일</string>
-    <string name="prime_elsewhere">그 밖의 나라</string>
     <string name="home_direct">브라우저 없이</string>
     <string name="home_link">링크로 재생</string>
     <string name="home_link_about">유튜브나 영상 주소를 넣고 화질을 골라 재생합니다</string>

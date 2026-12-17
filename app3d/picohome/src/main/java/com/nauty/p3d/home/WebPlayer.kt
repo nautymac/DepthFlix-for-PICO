@@ -96,7 +96,6 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
     private var captionsOn = true
 
     private fun loadChoices() {
-        mobile = prefs.getBoolean(KEY_MOBILE, false)
         depth =
             prefs.getInt(KEY_DEPTH, PicoScreen.DEPTH_MODERATE)
                 .coerceIn(PicoScreen.DEPTH_SUBTLE, PicoScreen.DEPTH_STRONG)
@@ -166,7 +165,6 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
 
     fun toggleMobile() {
         mobile = !mobile
-        prefs.edit().putBoolean(KEY_MOBILE, mobile).apply()
         page?.setMobile(mobile)
     }
 
@@ -566,7 +564,6 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         private const val FRAME_H = 1080
         private const val POLL_MS = 300L
         private const val TAP = .02f
-        private const val KEY_MOBILE = "mobile"
         private const val KEY_FLAT = "flat"
         private const val KEY_DEPTH = "depth"
         private const val KEY_CAPTIONS = "captions"
