@@ -296,7 +296,11 @@ internal fun WebOverPicture(web: WebPlayer) {
                 style = PicoTheme.typography.headlineMedium,
                 color = Color.White,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 1000.dp).padding(horizontal = 24.dp, vertical = 10.dp),
+                // The glass alone is as bright as the room behind it.
+                modifier =
+                    Modifier.background(Color.Black.copy(alpha = .62f))
+                        .widthIn(max = 1000.dp)
+                        .padding(horizontal = 24.dp, vertical = 10.dp),
             )
         }
     }

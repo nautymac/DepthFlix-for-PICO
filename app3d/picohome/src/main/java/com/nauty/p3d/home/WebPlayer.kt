@@ -412,6 +412,7 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
                 val before = state
                 state = now
                 if (before.lasting() != now.lasting()) updateBar()
+                if (now.title.isNotEmpty() && now.title != before.title) shown.showMessage(now.title)
                 // The title is there once the page's own controls have been.
                 if (now.prime && rounds == 0) run(PageScripts.PRIME_WAKE)
                 rounds++

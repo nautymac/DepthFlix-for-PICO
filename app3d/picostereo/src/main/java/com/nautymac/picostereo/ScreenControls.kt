@@ -362,6 +362,7 @@ private fun PanelRow(row: PicoRow) {
                             Icon(
                                 painterResource(R.drawable.picostereo_check),
                                 contentDescription = null,
+                                tint = PicoTheme.colorScheme.labelPrimary,
                                 modifier = Modifier.size(24.dp),
                             )
                     }
