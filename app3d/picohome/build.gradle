@@ -37,6 +37,7 @@ dependencies {
     implementation 'com.pico.spatial.ui:foundation'
     implementation 'com.pico.spatial.ui:design'
     implementation 'androidx.core:core-ktx:1.13.0'
+    implementation 'androidx.webkit:webkit:1.12.1'
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'

@@ -25,6 +25,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.webkit.UserAgentMetadata
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import com.nautymac.picostereo.PicoButton
 import com.nautymac.picostereo.PicoIcons
 import com.nautymac.picostereo.PicoRow
@@ -104,6 +107,7 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
     private var menuJob: Job? = null
     private var mobileAgent = ""
     private var desktopAgent = ""
+    private var engine = ""
     private var converterBroken = false
 
     private var layout = WebLayout.CONVERT
@@ -158,7 +162,7 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         mobile = !mobile
         prefs.edit().putBoolean(KEY_MOBILE, mobile).apply()
         webView?.run {
-            settings.userAgentString = if (mobile) mobileAgent else desktopAgent
+            introduce(settings)
             reload()
         }
     }
@@ -197,16 +201,48 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             }
             val own = settings.userAgentString ?: ""
-            val chrome = Regex("Chrome/([0-9.]+)").find(own)?.groupValues?.get(1) ?: "120.0.0.0"
+            engine = Regex("Chrome/([0-9.]+)").find(own)?.groupValues?.get(1) ?: "120.0.0.0"
             mobileAgent = own.replace("; wv)", ")").replace(" Version/4.0", "")
             desktopAgent =
                 "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) " +
-                    "Chrome/$chrome Safari/537.36"
-            settings.userAgentString = if (mobile) mobileAgent else desktopAgent
+                    "Chrome/$engine Safari/537.36"
+            introduce(settings)
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webViewClient = PageClient()
             webChromeClient = ChromeClient()
+        }
+    }
+
+    /**
+     * Tells sites what this is: a browser with Chromium inside. Left alone the view names the app
+     * with every request, as a page shown within some other app would, and Google then refuses to
+     * sign anyone in. The engine's name and version are the true ones; it does not pose as Chrome.
+     */
+    private fun introduce(settings: WebSettings) {
+        settings.userAgentString = if (mobile) mobileAgent else desktopAgent
+        val unnamed = WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)
+        val hints = WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)
+        Log.i(TAG, "engine $engine, can leave out the app's name: $unnamed, can set hints: $hints")
+        if (unnamed) {
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
+        }
+        if (hints) {
+            val chromium =
+                UserAgentMetadata.BrandVersion.Builder()
+                    .setBrand("Chromium")
+                    .setMajorVersion(engine.substringBefore('.'))
+                    .setFullVersion(engine)
+                    .build()
+            WebSettingsCompat.setUserAgentMetadata(
+                settings,
+                UserAgentMetadata.Builder()
+                    .setBrandVersionList(listOf(chromium))
+                    .setFullVersion(engine)
+                    .setPlatform(if (mobile) "Android" else "Linux")
+                    .setMobile(mobile)
+                    .build(),
+            )
         }
     }
 
