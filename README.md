@@ -15,13 +15,25 @@ and right picture to the matching eye. Nothing is captured from the display.
   app makes the 3D itself.
 - Files on the headset, USB drives, SMB shares, DLNA servers and direct video addresses. Once a USB drive
   is allowed, what is in its folders shows up among the videos and photos by itself.
+- Videos on the web: a browser inside the app opens YouTube and Prime Video and shows them in 3D. Any other site
+  opens by its address.
 - Links shared from another app ("Share" → DepthFlix).
 - Subtitles (`.srt`, `.smi`, text tracks inside the file), drawn once for each eye. DTS and AC3 sound.
 
 ## Using it
 
-**The list.** Choose *Simple list* or *Large cards* at the top right; the choice is remembered. The star
-pins a folder to the top. *Continue watching* goes back to where you stopped.
+The tabs over the window lead to:
+
+- **Videos** and **Photos**: folders and files, as pictures or as a list (the button at the top right). The star
+  pins a folder to the top. *Continue* goes back to where you stopped.
+- **Online**: YouTube, Prime Video, and a field for an address or a search. *Play a link* opens a YouTube or video
+  address without the browser.
+- **Storage**: USB drives, shared folders (SMB) and media servers (DLNA).
+
+**Web videos in 3D.** Start the video on its page and press *Watch in 3D*, or the player's own fullscreen button.
+The window itself becomes the 3D screen. Ordinary videos are turned into 3D by the headset (subtle, moderate or
+strong); side-by-side and top-and-bottom videos are picked in the settings. For Prime Video the bar and the settings
+also have its subtitles, audio, speed, quality and next episode. *Page* leads back.
 
 **Watching.** The picture opens straight ahead with a bar under it. The bar leaves after a few seconds;
 pinch the picture to bring it back. While paused it stays. On photos, pinch and move sideways for the
@@ -74,7 +86,9 @@ gradlew :app:assemblePicoGithubDebug
 - The headset's 2D-to-3D converter has no published interface. The app calls it inside PICO's own video
   player, as installed on the headset, and falls back to its own 3D if that fails. It refuses to run on
   the emulator, so it is unconfirmed.
-- Protected (DRM) video cannot be played.
+- Protected (DRM) video plays only on its web page, in the quality the site allows a browser. For Prime Video that was
+  540p.
+- Sign-ins on web sites are kept in this app and not shared with the headset's other browsers.
 - The PICO emulator 6.3.0 itself crashes on some H.264 files. The app is not the cause.
 
 How it is put together: [PICO-PORT.md](PICO-PORT.md) (Korean).
@@ -86,4 +100,5 @@ started from it and still contains those builds.
 
 ## Licence
 
-See [LICENSE](LICENSE). Interface icons are Material Icons (Apache 2.0).
+See [LICENSE](LICENSE). The icons of the player are Material Icons (Apache 2.0); those of the home window are from PICO's design
+resources.

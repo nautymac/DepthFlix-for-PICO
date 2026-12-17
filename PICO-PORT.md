@@ -43,9 +43,7 @@
   사진은 꼬집은 채 옆으로 밀어 넘긴다.
 - **앱 창에 대화상자·토스트를 띄우면 안 된다** — 그림 뒤라서 보이지 않는다. `PlayerActivity` 의
   `toast()`·`choose()` 와 `PanelBackend.showMessage/showChoices/showQuestion` 을 거친다.
-- **목록**은 `R.bool.headset_ui` 가 참일 때 `LibraryGrid` 로 그린다. "간단히"와 "큰 카드"를 고를 수 있고
-  고른 것을 기억한다. 뒤로 버튼이 화면에 있다 — 헤드셋에는 안드로이드의 뒤로 버튼이 없다.
-  길게 눌러야 하던 것(폴더 고정, USB 둘러보기, 이어보기 지우기)은 전부 보이는 버튼이다.
+- **첫 화면**은 2026-12-17 부터 PICO 의 창(WindowContainer)이고 SpatialUI 로 그린다. 아래 "첫 화면과 브라우저".
 - 창 안에 그린 것은 그림 판(창 앞 2cm) 뒤로 숨는다. 그림 위에 띄우는 것은 `Augment` 로, 앞쪽으로 60dp
   이상 내야 보인다.
 - **USB**: PICO OS 는 USB 를 앱에도 색인에도 보이지 않는다(`getExternalVolumeNames` 에는 이름이 있지만
@@ -86,6 +84,31 @@ adb shell am start -n com.nauty.p3d.pico/com.nautymac.picostereo.PicoStereoTestA
 
 `mode` 는 `sbs`·`tb`·`mono`·`convert`. `make` 는 `Movies/PicoStereoTest` 에 6초짜리 시험 영상을 만든다
 (`sbs` 또는 `mono`). 앱 목록에서 그 영상을 열면 파일→디코더→입체 화면 전체가 확인된다.
+
+## 첫 화면과 브라우저 (2026-12-17)
+
+```
+MainActivity (Java, 공용)  무엇을 보일지 정한다: 폴더·파일·USB·이어보기·SMB·DLNA·유튜브
+   └ HomeView (인터페이스)  태블릿에는 없고(null), pico 는 HomeBase 가 만든다
+        └ :picohome (Kotlin) HomeUi 가 상태, HomeWindow·LibraryPage·OnlinePage 가 그림
+             └ WebPlayer     온라인 탭의 WebView, 그 영상의 3D 화면, 막대와 설정
+                  └ PageSurface  전체 화면이 된 영상 뷰를 창 대신 Surface 에 그린다
+```
+
+- `MainActivity` 는 `HomeBase` 를 잇는다. 태블릿(`src/tablet`)에서는 평범한 `Activity`, pico(`src/pico`)에서는
+  `SpatialLaunchActivity` 다. **pico 에서는 `setContentView` 를 부르면 안 된다.** 대화상자·토스트도 쓰지 않고
+  `choose`·`ask`·`toast` 를 거친다.
+- 창의 크기와 모양은 `src/pico/AndroidManifest.xml` 의 `pico.spatial.windowcontainer.*` 에 있다. `launchMode` 는
+  SDK 가 정하므로 병합에서 뺀다.
+- **웹 영상은 같은 창에서 3D 화면이 된다** (`PicoStereo.openInside` + `PicoScreenInside`). 파일처럼 따로 연 창에
+  그리지 않는 이유: 페이지는 제 창이 숨으면 재생과 그리기를 멈춘다. 유리 바탕은 그동안 끄고
+  (`toggleMaterialBackground`), 나올 때 창 크기를 되돌린다.
+- 그리기는 창의 그리기 단계 밖에서 한다(`PageSurface` 의 beat). 안에서 하면 창의 나머지가 검게 나왔다.
+- Prime Video 의 플레이어는 영상만 전체 화면이 되므로 그쪽 버튼은 보이지 않는다. 자막·음성·속도·화질·다음 화는
+  그 버튼을 대신 눌러 준다(`PageScripts`, 요소 이름은 2026-12-17 에 페이지에서 읽음). 마우스가 움직인 뒤 몇 초만
+  버튼이 생기므로 먼저 움직임 신호를 준다. 자막은 사이트가 영상 위에 따로 그려서 우리 화면에는 없다 — 글자를 읽어
+  `Augment` 로 띄운다.
+- 사이트가 이름을 바꾸면 그 기능만 조용히 빠진다. 영상과 3D 는 HTML 의 video 만 쓰므로 그대로다.
 
 ## 2026-12-17: 변환 깊이와 창 바탕
 

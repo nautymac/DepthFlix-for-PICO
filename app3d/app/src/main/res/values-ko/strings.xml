@@ -172,19 +172,8 @@
     <!-- 헤드셋용 목록 (LibraryGrid) -->
     <string name="lib_videos">영상</string>
     <string name="lib_photos">사진</string>
-    <string name="lib_usb">USB</string>
     <string name="lib_usb_scanning">USB에서 찾는 중…</string>
-    <string name="lib_open_url">URL · 스트리밍</string>
-    <string name="lib_cards">큰 카드</string>
-    <string name="lib_simple">간단히</string>
-    <string name="lib_back">← 뒤로</string>
-    <string name="lib_video_folders">영상 폴더</string>
-    <string name="lib_photo_folders">사진 폴더</string>
-    <string name="lib_in_folder">%1$s  (%2$d)</string>
     <string name="lib_count">%d개</string>
-    <string name="lib_pin">위로 고정</string>
-    <string name="lib_unpin">고정 해제</string>
-    <string name="lib_forget">이어보기에서 지우기</string>
     <string name="photo_open_failed">사진을 열지 못했습니다</string>
     <string name="yt_quality_auto">자동 (최고화질)</string>
     <string name="yt_caption_auto">%s (자동 생성)</string>

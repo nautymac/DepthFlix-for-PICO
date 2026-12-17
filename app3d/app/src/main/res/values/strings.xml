@@ -174,19 +174,8 @@
     <!-- 헤드셋용 목록 (LibraryGrid) -->
     <string name="lib_videos">Videos</string>
     <string name="lib_photos">Photos</string>
-    <string name="lib_usb">USB</string>
     <string name="lib_usb_scanning">Looking through the USB drive…</string>
-    <string name="lib_open_url">URL or stream</string>
-    <string name="lib_cards">Large cards</string>
-    <string name="lib_simple">Simple list</string>
-    <string name="lib_back">← Back</string>
-    <string name="lib_video_folders">Video folders</string>
-    <string name="lib_photo_folders">Photo folders</string>
-    <string name="lib_in_folder">%1$s  (%2$d)</string>
     <string name="lib_count">%d items</string>
-    <string name="lib_pin">Pin to top</string>
-    <string name="lib_unpin">Unpin</string>
-    <string name="lib_forget">Remove from continue watching</string>
     <string name="photo_open_failed">the photo could not be opened</string>
     <string name="yt_quality_auto">Auto (best quality)</string>
     <string name="yt_caption_auto">%s (auto-generated)</string>

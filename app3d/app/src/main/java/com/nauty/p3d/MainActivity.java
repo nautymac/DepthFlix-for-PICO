@@ -361,7 +361,7 @@ public class MainActivity extends HomeBase {
 
     private HomeView.Row fileRow(String name, String detail, Uri image, boolean photo) {
         HomeView.Row r = new HomeView.Row();
-        r.key = image.toString();
+        r.key = image == null ? name : image.toString();
         r.title = name;
         r.image = image;
         r.photo = photo;
