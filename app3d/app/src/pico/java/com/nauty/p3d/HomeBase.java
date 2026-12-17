@@ -58,6 +58,8 @@ public abstract class HomeBase extends HomeActivity {
 
         @Override public void showDrive(boolean attached) { ui.showDrive(attached); }
 
+        @Override public void openPage(String address) { ui.openPage(address); }
+
         @Override public void say(String text) { ui.say(text); }
 
         @Override public void choose(String title, String[] items, Choice c) {

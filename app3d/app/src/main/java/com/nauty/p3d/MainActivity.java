@@ -428,6 +428,12 @@ public class MainActivity extends HomeBase {
             boolean wantSubtitle = getSharedPreferences(PREFS, MODE_PRIVATE)
                     .getBoolean(KEY_YT_WANT_SUBTITLE, true);
             openYoutube(url, wantSubtitle);
+        } else if (view != null && !looksLikeVideo(url)) {
+            // 헤드셋에는 브라우저가 있다: 영상 파일의 주소가 아니면 페이지로 연다 (Prime Video 등).
+            tab = HomeView.Tab.ONLINE;
+            usbMode = false;
+            updateHeadsetBar();
+            view.openPage(url);
         } else {
             // 유튜브가 아닌 일반 영상/스트림 URL 도 공유로 받아 바로 재생한다 —
             // "Open URL" 버튼의 비-유튜브 경로(open())와 같다. 재생 못 하는 주소면
@@ -435,6 +441,17 @@ public class MainActivity extends HomeBase {
             // 재생 쪽에서 동일하게 적용되므로 여기서 따로 손댈 것이 없다.
             open(Uri.parse(url), url);
         }
+    }
+
+    /** 주소가 페이지가 아니라 영상·사진 파일이나 스트림을 가리키는가. */
+    private static boolean looksLikeVideo(String url) {
+        Uri u = Uri.parse(url);
+        String name = u.getLastPathSegment();
+        if (u.getScheme() == null || !u.getScheme().startsWith("http")) return true;
+        if (name == null) return false;
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        return MediaLibrary.isVideoName(n) || MediaLibrary.isPhotoName(n)
+                || n.endsWith(".m3u8") || n.endsWith(".mpd");
     }
 
     private int dp(int v) {

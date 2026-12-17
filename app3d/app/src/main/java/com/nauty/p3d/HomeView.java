@@ -88,6 +88,9 @@ interface HomeView {
 
     void showDrive(boolean attached);
 
+    /** 온라인 탭의 브라우저로 연다. */
+    void openPage(String address);
+
     void say(String text);
 
     void choose(String title, String[] items, Choice c);

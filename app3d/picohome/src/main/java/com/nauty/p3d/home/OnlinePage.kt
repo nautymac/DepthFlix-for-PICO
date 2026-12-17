@@ -28,7 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -184,7 +183,14 @@ private fun Entry(
 ) {
     ListItem(
         modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else .5f).clickable(enabled = enabled, onClick = onClick),
-        leadingContent = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(28.dp)) },
+        leadingContent = {
+            Icon(
+                painterResource(icon),
+                contentDescription = null,
+                tint = PicoTheme.colorScheme.labelPrimary,
+                modifier = Modifier.size(28.dp),
+            )
+        },
         headlineContent = { Text(stringResource(title)) },
         supportingContent = { Text(about) },
         trailingContent = { trailing() },
@@ -212,7 +218,6 @@ internal fun WebPage(web: WebPlayer, hidden: Boolean) {
 
 @Composable
 private fun WebBar(web: WebPlayer) {
-    val focus = LocalFocusManager.current
     var editing by remember { mutableStateOf(false) }
     var address by remember { mutableStateOf(web.url) }
     LaunchedEffect(web.url, editing) { if (!editing) address = web.url }
@@ -232,8 +237,10 @@ private fun WebBar(web: WebPlayer) {
                 value = address,
                 onValueChange = { address = it },
                 onSearch = {
-                    focus.clearFocus()
                     web.open(it)
+                    // Not clearFocus: the focus would go to the first tab, and the Enter key that
+                    // is still down would press it.
+                    web.webView?.requestFocus()
                 },
                 modifier = Modifier.weight(1f).onFocusChanged { editing = it.hasFocus },
                 placeholder = { Text(stringResource(R.string.home_address)) },

@@ -195,14 +195,14 @@ private fun ItemCard(home: HomeUi, item: HomeItem, index: Int) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Text(
                 item.title,
-                style = PicoTheme.typography.titleSmall,
+                style = PicoTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.MiddleEllipsis,
             )
             Text(
                 // Kept even when empty, so that the cards of a row end at the same height.
                 item.detail.ifEmpty { " " },
-                style = PicoTheme.typography.bodySmall,
+                style = PicoTheme.typography.bodyMedium,
                 color = PicoTheme.colorScheme.labelSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
