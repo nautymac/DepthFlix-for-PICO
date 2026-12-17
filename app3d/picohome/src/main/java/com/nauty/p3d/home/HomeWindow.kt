@@ -108,7 +108,8 @@ private fun WindowLooks(screen: PicoScreen?) {
 
 @Composable
 private fun Tabs(home: HomeUi) {
-    TabBar {
+    // A window of its own. With the focus in it, nothing typed would reach the page's fields.
+    TabBar(focusable = false) {
         TABS.forEach { tab ->
             val selected = home.tab == tab.tab
             item(

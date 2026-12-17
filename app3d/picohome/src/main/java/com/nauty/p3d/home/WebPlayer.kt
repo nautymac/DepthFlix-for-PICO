@@ -112,9 +112,6 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
 
     private fun loadChoices() {
         mobile = prefs.getBoolean(KEY_MOBILE, false)
-        layout =
-            runCatching { WebLayout.valueOf(prefs.getString(KEY_LAYOUT, null) ?: "") }
-                .getOrDefault(WebLayout.CONVERT)
         depth =
             prefs.getInt(KEY_DEPTH, PicoScreen.DEPTH_MODERATE)
                 .coerceIn(PicoScreen.DEPTH_SUBTLE, PicoScreen.DEPTH_STRONG)
@@ -325,6 +322,8 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
     private fun openScreen() {
         state = PlayerState()
         converterBroken = false
+        // A pair of pictures is a matter of the one video; the next is most likely flat again.
+        layout = if (prefs.getBoolean(KEY_FLAT, false)) WebLayout.FLAT else WebLayout.CONVERT
         val opened = PicoStereo.openInside(activity, config(), ScreenEvents())
         opened.setDepth(depth)
         screen = opened
@@ -520,7 +519,9 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         val shown = screen ?: return
         val rebuild = layout == WebLayout.CONVERT || wanted == WebLayout.CONVERT
         layout = wanted
-        prefs.edit().putString(KEY_LAYOUT, wanted.name).apply()
+        if (wanted == WebLayout.FLAT || wanted == WebLayout.CONVERT) {
+            prefs.edit().putBoolean(KEY_FLAT, wanted == WebLayout.FLAT).apply()
+        }
         converterBroken = false
         if (rebuild) shown.reconfigure(config()) else shown.setLayout(config().layout)
         showSettings()
@@ -643,7 +644,7 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         private const val POLL_MS = 300L
         private const val TAP = .02f
         private const val KEY_MOBILE = "mobile"
-        private const val KEY_LAYOUT = "layout"
+        private const val KEY_FLAT = "flat"
         private const val KEY_DEPTH = "depth"
         private const val KEY_CAPTIONS = "captions"
         private val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
