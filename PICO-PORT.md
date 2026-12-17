@@ -87,6 +87,13 @@ adb shell am start -n com.nauty.p3d.pico/com.nautymac.picostereo.PicoStereoTestA
 `mode` 는 `sbs`·`tb`·`mono`·`convert`. `make` 는 `Movies/PicoStereoTest` 에 6초짜리 시험 영상을 만든다
 (`sbs` 또는 `mono`). 앱 목록에서 그 영상을 열면 파일→디코더→입체 화면 전체가 확인된다.
 
+## 2026-12-17: 변환 깊이와 창 바탕
+
+- 설정의 "깊이"에서 헤드셋 변환을 약·중·강으로 바꾼다(`PicoScreen.setDepth`). `runAlgorithmNoOutput` 의
+  다섯째 인자 1·2·3 이고 PICO 플레이어의 세 단계와 같다. 프레임마다 넘기므로 재생 중에 바로 바뀐다.
+- 화면 창의 바탕은 투명하고 그림 뒤만 검다. 창의 비율도 그림에 맞춘다(DroidDeck 3D 에서 먼저 고친 것).
+- 에뮬레이터에서 창과 설정 화면을 확인했다. 변환기는 에뮬레이터에서 돌지 않아 깊이는 헤드셋에서 봐야 한다.
+
 ## 헤드셋의 2D→3D 변환기
 
 PICO 는 변환기를 Spatial SDK 가 아니라 자체 영상 플레이어(`com.picoxr.videoplayer`) 안에 넣어 두었고

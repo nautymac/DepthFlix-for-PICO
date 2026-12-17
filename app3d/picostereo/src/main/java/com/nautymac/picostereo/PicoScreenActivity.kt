@@ -1,5 +1,7 @@
 package com.nautymac.picostereo
 
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
@@ -25,6 +27,9 @@ class PicoScreenActivity : SpatialStubActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         current = this
+        // The app's theme may paint its windows. This one is only there to be moved, resized and
+        // pointed at; what it has beyond the picture must not be seen.
+        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         // Watching is not touching anything, and the app's own window may be out of sight.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }

@@ -81,6 +81,10 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
     private static final String PREFS = "p3d";
     private static final String KEY_APP_CONVERTS = "pico_app_converts";
 
+    /** 헤드셋 변환기의 깊이 (약·중·강). PICO 플레이어의 세 단계와 같은 값이다. */
+    private int converterDepth = PicoScreen.DEPTH_MODERATE;
+    private static final String KEY_CONVERTER_DEPTH = "pico_converter_depth";
+
     private boolean  hasSurface;
     private Runnable pendingReady;
 
@@ -112,7 +116,10 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
         monoLayout = false;
         appConverts = a.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
                 .getBoolean(KEY_APP_CONVERTS, false);
+        converterDepth = a.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
+                .getInt(KEY_CONVERTER_DEPTH, PicoScreen.DEPTH_MODERATE);
         screen = PicoStereo.open(a, config(false), this);
+        if (screen != null) screen.setDepth(converterDepth);
     }
 
     /** 2D 소스를 3D 로 보려 하고, 변환기가 아직 멀쩡할 때만 헤드셋 변환기를 쓴다. */
@@ -407,8 +414,13 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
         if (remote.sourceFormat() == SourceFormat.MONO_2D) {
             rows.add(action(R.string.pico_2d3d, activity.getString(monoLayout
                     ? R.string.pico_2d3d_headset : R.string.pico_2d3d_app), this::showConverters));
-            // 깊이는 우리 GL 이 2D 를 3D 로 만들 때만 뜻이 있다. 헤드셋 변환기는 강도를 받지 않는다.
-            if (!monoLayout) rows.add(stepper(R.string.pico_depth, PlayerRemote.Dial.DEPTH));
+            // 헤드셋 변환기는 세 단계, 우리 GL 은 연속값이다.
+            if (monoLayout) {
+                rows.add(PicoRow.stepper(activity.getString(R.string.pico_depth), converterDepthText(),
+                        () -> turnConverterDepth(-1), () -> turnConverterDepth(1)));
+            } else {
+                rows.add(stepper(R.string.pico_depth, PlayerRemote.Dial.DEPTH));
+            }
         } else {
             rows.add(stepper(R.string.pico_convergence, PlayerRemote.Dial.CONVERGENCE));
             rows.add(action(R.string.pico_auto_converge, "", remote::autoConverge));
@@ -435,6 +447,21 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
         rows.add(PicoRow.header(activity.getString(R.string.pico_status)));
         rows.add(PicoRow.text(remote.status()));
         screen.showPanel(activity.getString(R.string.pico_settings), rows, null);
+    }
+
+    private String converterDepthText() {
+        return activity.getString(converterDepth == PicoScreen.DEPTH_SUBTLE ? R.string.pico_depth_subtle
+                : converterDepth == PicoScreen.DEPTH_STRONG ? R.string.pico_depth_strong
+                : R.string.pico_depth_moderate);
+    }
+
+    private void turnConverterDepth(int steps) {
+        converterDepth = Math.max(PicoScreen.DEPTH_SUBTLE,
+                Math.min(PicoScreen.DEPTH_STRONG, converterDepth + steps));
+        activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
+                .putInt(KEY_CONVERTER_DEPTH, converterDepth).apply();
+        screen.setDepth(converterDepth);
+        showSettings();
     }
 
     private void resize(int steps) {

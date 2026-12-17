@@ -23,9 +23,12 @@
     <string name="pico_auto_converge">Set nearer or farther automatically</string>
     <string name="pico_2d3d">2D to 3D</string>
     <string name="pico_2d3d_headset">By the headset</string>
-    <string name="pico_2d3d_headset_why">Uses PICO\u2019s own converter. Its depth cannot be set.</string>
+    <string name="pico_2d3d_headset_why">Uses PICO\u2019s own converter. Its depth has three steps.</string>
+    <string name="pico_depth_subtle">Subtle</string>
+    <string name="pico_depth_moderate">Moderate</string>
+    <string name="pico_depth_strong">Strong</string>
     <string name="pico_2d3d_app">By the app</string>
-    <string name="pico_2d3d_app_why">Its depth can be set.</string>
+    <string name="pico_2d3d_app_why">Its depth can be set finely.</string>
     <string name="pico_reset_converge">Nearer or farther: source as is</string>
     <string name="pico_status">Status</string>
     <string name="pico_size">Screen size</string>

@@ -65,6 +65,13 @@ internal class PicoConverter(private val app: Context) {
     private var frameRate = 60f
     private var stallReported = false
 
+    /**
+     * How far apart the pair's two pictures are. PICO's own player offers three steps for it, 1, 2
+     * and 3 (Subtle, Moderate, Strong), and starts at 2. It goes with every frame, so it takes
+     * effect at once.
+     */
+    @Volatile var depth: Float = PicoScreen.DEPTH_MODERATE.toFloat()
+
     /** Called once, on the converter's thread, when it has stopped finishing frames. */
     var onStall: (() -> Unit)? = null
 
@@ -223,7 +230,7 @@ internal class PicoConverter(private val app: Context) {
                         image.width,
                         image.height,
                         buffer,
-                        STRENGTH,
+                        depth,
                         lastCompleted,
                         id == 1,
                         frameRate,
@@ -338,9 +345,6 @@ internal class PicoConverter(private val app: Context) {
         private const val MAX_IN_FLIGHT = 4
         private const val MAX_RATE = 60f
         private const val STALL_MS = 5_000L
-
-        /** Fifth argument of runAlgorithmNoOutput. Its meaning is not published; 2 is what works. */
-        private const val STRENGTH = 2f
 
         // One loader for the life of the process: a native library can be loaded only once.
         private var classes: ClassLoader? = null

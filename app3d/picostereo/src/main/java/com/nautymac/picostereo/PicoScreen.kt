@@ -122,6 +122,11 @@ class PicoScreen internal constructor(
         const val LAYOUT_SBS = 1
         const val LAYOUT_TB = 2
 
+        // The three steps of PICO's own player for its 2D-to-3D conversion.
+        const val DEPTH_SUBTLE = 1
+        const val DEPTH_MODERATE = 2
+        const val DEPTH_STRONG = 3
+
         /** Nothing under the picture. */
         const val BAR_NONE = 0
 
@@ -280,6 +285,13 @@ class PicoScreen internal constructor(
 
     /** Which eye layout the frames have. Ignored while the converter is running. */
     fun setLayout(layout: Int) = PicoStereo.runOnMain { this.layout = layout }
+
+    internal var depthStep by mutableIntStateOf(DEPTH_MODERATE)
+        private set
+
+    /** How deep the converter makes flat frames, [DEPTH_SUBTLE] to [DEPTH_STRONG]. Works at once. */
+    fun setDepth(step: Int) =
+        PicoStereo.runOnMain { depthStep = step.coerceIn(DEPTH_SUBTLE, DEPTH_STRONG) }
 
     /** Turns the split between the eyes on or off without touching the surface. */
     fun setStereoEnabled(enabled: Boolean) = PicoStereo.runOnMain { stereoEnabled = enabled }

@@ -23,9 +23,12 @@
     <string name="pico_auto_converge">앞뒤 위치 자동 맞춤</string>
     <string name="pico_2d3d">2D→3D 방식</string>
     <string name="pico_2d3d_headset">헤드셋 변환</string>
-    <string name="pico_2d3d_headset_why">PICO의 변환기를 씁니다. 깊이는 조절할 수 없습니다.</string>
+    <string name="pico_2d3d_headset_why">PICO의 변환기를 씁니다. 깊이는 약·중·강입니다.</string>
+    <string name="pico_depth_subtle">약</string>
+    <string name="pico_depth_moderate">중</string>
+    <string name="pico_depth_strong">강</string>
     <string name="pico_2d3d_app">앱 변환</string>
-    <string name="pico_2d3d_app_why">깊이를 조절할 수 있습니다.</string>
+    <string name="pico_2d3d_app_why">깊이를 세밀하게 조절할 수 있습니다.</string>
     <string name="pico_reset_converge">앞뒤 위치: 소스 그대로</string>
     <string name="pico_status">지금 상태</string>
     <string name="pico_size">화면 크기</string>
