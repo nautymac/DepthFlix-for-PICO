@@ -359,12 +359,12 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
     private void updateBar() {
         List<PicoButton> left = new ArrayList<>();
         List<PicoButton> right = new ArrayList<>();
-        // 찾아보기: 그림 옆에서 고른다. 목록: 재생을 끝내고 큰 목록 창으로.
-        left.add(new PicoButton(com.nauty.p3d.home.R.drawable.home_folder,
+        // 맨 왼쪽은 목록(재생을 끝내고 큰 목록 창으로), 그 옆은 찾아보기(그림 옆에서 고른다).
+        left.add(button(PicoIcons.LIST, R.string.pico_list, true, remote::backToList));
+        left.add(new PicoButton(R.drawable.pico_side_list,
                 activity.getString(R.string.pico_browse), false, () -> {
                     if (listShown && screen.isPanelOpen()) screen.closePanel(); else showList();
                 }, listShown && screen.isPanelOpen()));
-        left.add(button(PicoIcons.LIST, R.string.pico_list, true, remote::backToList));
         if (remote.isPhoto()) {
             left.add(button(PicoIcons.REWIND, R.string.pico_back_10, false, () -> remote.skip(-300_000L)));
             left.add(button(PicoIcons.PREVIOUS, R.string.pico_previous, false, () -> remote.skip(-30_000L)));
