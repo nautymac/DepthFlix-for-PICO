@@ -11,6 +11,10 @@ import com.nautymac.picostereo.PicoHost;
  * PICO 판: 재생 화면은 PICO 의 창(WindowContainer) 안에 뜨고, 입체 그림도 그 창 안에 나온다
  * ({@link PicoHost}). 전에는 재생 화면이 평범한 창이라 입체 화면 창을 따로 띄우고 재생 창은
  * 뒤로 숨겼는데, PICO OS 는 작업 목록을 연 뒤 숨긴 창을 마지막 그림 그대로 다시 내놓았다.
+ *
+ * 보는 동안 창은 이것 하나다: 목록 창은 닫고, 재생 화면이 끝나면 목록 창을 다시 연다. 목록은
+ * 보던 폴더를 기억해 두었다가 그 자리에서 열린다 (MainActivity.restorePlace). 웹 영상이 목록
+ * 창 안에서 재생되는 것, Lumelight 의 스트림과 같은 모양이다.
  */
 public abstract class PlayerBase extends ComponentActivity {
 
@@ -44,7 +48,11 @@ public abstract class PlayerBase extends ComponentActivity {
 
     /** setContentView 대신. false 면 평범한 창이니 setContentView 를 쓴다. */
     boolean showInOwnWindow(View root) {
-        return PicoHost.setContent(this, root);
+        if (!PicoHost.setContent(this, root)) return false;
+        // 목록 창은 비켜난다. 재생 화면이 끝나면 다시 열린다 (onDestroy).
+        MainActivity list = MainActivity.alive();
+        if (list != null) list.finish();
+        return true;
     }
 
     /** 이 화면이 PICO 의 창 안에 떠 있다. */
@@ -66,7 +74,15 @@ public abstract class PlayerBase extends ComponentActivity {
 
     @Override
     protected void onDestroy() {
+        // 다른 영상으로 바뀌며 다시 만들어지는 것이 아니라 정말 끝나는 것이면 목록으로 돌아간다.
+        // 뒤로·"목록"·재생 창을 닫기·열 수 없는 파일 모두 여기로 온다.
+        boolean backToList = inOwnWindow() && isFinishing() && !isChangingConfigurations()
+                && MainActivity.alive() == null;
         PicoHost.release(this);
         super.onDestroy();
+        if (backToList) {
+            getApplicationContext().startActivity(new Intent(getApplicationContext(), MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }
     }
 }

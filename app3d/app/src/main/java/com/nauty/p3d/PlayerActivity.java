@@ -754,9 +754,9 @@ public class PlayerActivity extends PlayerBase
         // 목록이 바로 아래에 있으면 비켜 주기만 하면 된다. PICO OS 는 목록을 다시 시작하라고
         // 하면 있던 창을 쓰지 않고 새 창을 만들어, 볼 때마다 창이 하나씩 쌓였다.
         MainActivity below = MainActivity.alive();
-        // PICO 의 창 안에 뜬 재생 화면은 목록과 다른 창이다. 목록 창은 그대로 떠 있다.
-        if (panel.drawsWithoutWindow() && below != null
-                && (below.getTaskId() == getTaskId() || inOwnWindow())) {
+        // PICO 의 창 안에 뜬 재생 화면은 끝나기만 하면 된다: 목록 창은 PlayerBase 가 다시 연다.
+        if (panel.drawsWithoutWindow()
+                && (inOwnWindow() || (below != null && below.getTaskId() == getTaskId()))) {
             finish();
             return;
         }
