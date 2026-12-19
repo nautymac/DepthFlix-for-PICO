@@ -33,6 +33,13 @@
             <!-- 유리 바탕. 웹 영상이 3D 화면으로 바뀌는 동안에는 코드로 끈다. -->
             <meta-data android:name="pico.spatial.windowcontainer.materialbackground" android:value="1" />
         </activity>
+
+        <!-- 재생 화면은 입체 그림이 들어가는 창이기도 하다 (PlayerBase). 비치는 테마여야 한다:
+             불투명한 액티비티면 그림이 설정 패널에 밀려 작아질 때 그림 밖이 검게 보인다. -->
+        <activity
+            android:name=".PlayerActivity"
+            android:theme="@style/PicoPlayerTheme"
+            tools:replace="android:theme" />
     </application>
 
 </manifest>

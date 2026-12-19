@@ -52,7 +52,19 @@ object PicoStereo {
      */
     @JvmStatic
     @JvmOverloads
-    fun install(app: Application, more: ((SpatialAppScope) -> Unit)? = null) {
+    fun install(app: Application, more: ((SpatialAppScope) -> Unit)? = null) = install(app, null, more)
+
+    /**
+     * The same, and [host] (see [PicoHost]) becomes the activity of a window of the SDK's, in which
+     * the picture is then shown instead of in a window of its own.
+     */
+    @JvmStatic
+    fun install(
+        app: Application,
+        host: Class<out androidx.activity.ComponentActivity>?,
+        more: ((SpatialAppScope) -> Unit)?,
+    ) {
+        PicoHost.hostClass = host
         startWidth = ScreenSize.load(app)
         PicoAssistant.watch(app)
         app.launch {
@@ -74,6 +86,13 @@ object PicoStereo {
         ScreenHub.current?.let { previous ->
             Log.i(TAG, "replacing the screen's previous owner")
             previous.detach(notify = true)
+        }
+        if (PicoHost.active != null) {
+            // The app's own window is one of the SDK's: the picture goes into it.
+            screen.hosted = true
+            ScreenHub.current = screen
+            Log.i(TAG, "the picture goes into the app's own window: $config")
+            return screen
         }
         ScreenHub.current = screen
         Log.i(TAG, "opening the stereo screen: $config")
@@ -98,6 +117,10 @@ object PicoStereo {
         main.post {
             if (ScreenHub.current !== screen) return@post
             ScreenHub.current = null
+            if (screen.hosted) {
+                Log.i(TAG, "the picture is out of the app's own window")
+                return@post
+            }
             val window = PicoScreenActivity.current
             folded = OwnWindows.any && window?.moveTaskToBack(true) == true
             Log.i(TAG, "the screen is " + if (folded) "folded away" else "closed")
@@ -135,6 +158,8 @@ object PicoStereo {
 
     internal fun newPlace(context: Context, screen: PicoScreen) {
         if (ScreenHub.current !== screen) return
+        // The app's own window is not this one's to close and open.
+        if (screen.hosted) return
         replacedWindow = PicoScreenActivity.current
         closeWindow(context)
         // PICO OS takes a moment over closing; opened at once it would be the old window again.
@@ -251,5 +276,23 @@ private fun picoStereoApp(scope: SpatialAppScope) =
             targetActivity = PicoScreenActivity::class.java,
         ) {
             ScreenRoot()
+        }
+        // The app's own activity, where it was named: see PicoHost.
+        PicoHost.hostClass?.let { host ->
+            WindowContainer(
+                id = PicoHost.CONTAINER_ID,
+                form = Form.Planar,
+                defaultSize =
+                    WindowContainerSize(
+                        width = PicoStereo.startWidth.dp,
+                        height = (PicoStereo.startWidth * 9 / 16).dp,
+                    ),
+                defaultResizeRestriction = ContainerResizeRestriction.UniformResizable,
+                enableMaterialBackground = false,
+                placement = { Placement.none() },
+                targetActivity = host,
+            ) {
+                HostRoot()
+            }
         }
     }

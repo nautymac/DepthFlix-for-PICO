@@ -46,7 +46,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
-public class PlayerActivity extends Activity
+public class PlayerActivity extends PlayerBase
         implements Stereo3DView.Callback, VideoEngine.Listener {
 
     public static final String EXTRA_TITLE = "title";
@@ -170,6 +170,13 @@ public class PlayerActivity extends Activity
 
     @Override
     protected void onCreate(Bundle b) {
+        // PICO: 재생 화면을 PICO 의 창으로 다시 열어 달라고 했다. 이 인스턴스는 여기서 끝이다.
+        if (passOnToOwnWindow()) {
+            passedOn = true;
+            super.onCreate(null);
+            finish();
+            return;
+        }
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemUi();
@@ -198,6 +205,9 @@ public class PlayerActivity extends Activity
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
+        // PICO: 화면을 먼저 창에 건다. 패널(Panel.create 아래)이 입체 그림을 열 때 이 창이 있어야
+        // 그림이 따로 창을 만들지 않고 이 창 안으로 들어온다. 뷰는 아래에서 root 에 붙는다.
+        boolean ownWindow = showInOwnWindow(root);
 
         // 패널마다 다른 것은 "마지막 한 단계" 뿐이다 (PanelBackend 주석 참고).
         panel = Panel.create(this);
@@ -293,7 +303,7 @@ public class PlayerActivity extends Activity
             }
         });
 
-        setContentView(root);
+        if (!ownWindow) setContentView(root);
 
         String name = getIntent().getStringExtra(EXTRA_TITLE);
         if (name == null) name = pendingUri.getLastPathSegment();
@@ -744,7 +754,9 @@ public class PlayerActivity extends Activity
         // 목록이 바로 아래에 있으면 비켜 주기만 하면 된다. PICO OS 는 목록을 다시 시작하라고
         // 하면 있던 창을 쓰지 않고 새 창을 만들어, 볼 때마다 창이 하나씩 쌓였다.
         MainActivity below = MainActivity.alive();
-        if (panel.drawsWithoutWindow() && below != null && below.getTaskId() == getTaskId()) {
+        // PICO 의 창 안에 뜬 재생 화면은 목록과 다른 창이다. 목록 창은 그대로 떠 있다.
+        if (panel.drawsWithoutWindow() && below != null
+                && (below.getTaskId() == getTaskId() || inOwnWindow())) {
             finish();
             return;
         }
@@ -2288,6 +2300,9 @@ public class PlayerActivity extends Activity
     /** onPause 에서 멈추지 않고 넘어갔다 — 멈출 일은 onStop 이 맡는다 (PanelBackend.playsWhilePaused). */
     private boolean playingWhilePaused = false;
 
+    /** 이 인스턴스는 재생 화면을 PICO 의 창으로 넘기기만 했다 (onCreate). 아무것도 만들지 않았다. */
+    private boolean passedOn = false;
+
     @Override
     protected void onPause() {
         super.onPause();
@@ -2329,6 +2344,7 @@ public class PlayerActivity extends Activity
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (passedOn) return;
         ui.removeCallbacks(ticker);
         savePositionNow();
         if (engine != null) { engine.release(); engine = null; }

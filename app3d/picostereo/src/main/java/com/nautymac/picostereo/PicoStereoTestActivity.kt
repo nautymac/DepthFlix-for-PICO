@@ -35,6 +35,7 @@ class PicoStereoTestActivity : Activity() {
 
     // For the controls (--es bar handle: the bar a PC stream has).
     private var handleBar = false
+    private var holdBar = false
     private var playing = true
     private var depth = 3
     private var swapped = false
@@ -69,6 +70,7 @@ class PicoStereoTestActivity : Activity() {
         column.addView(button(R.string.picostereo_test_close) { finish() })
         setContentView(column)
         handleBar = intent.getStringExtra("bar") == "handle"
+        holdBar = intent.getStringExtra("bar") == "hold"
         intent.getStringExtra("mode")?.let { start(it) }
         intent.getStringExtra("make")?.let { makeClip(it) }
     }
@@ -135,7 +137,7 @@ class PicoStereoTestActivity : Activity() {
                         pinchX = x
                         pinchY = y
                         pinching = action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE
-                        if (action == MotionEvent.ACTION_UP && !handleBar) screen?.toggleBar()
+                        if (action == MotionEvent.ACTION_UP && !handleBar && !holdBar) screen?.toggleBar()
                         if (action != MotionEvent.ACTION_MOVE) {
                             Log.i(PicoStereo.TAG, "self-test: pinch action=$action at %.3f, %.3f".format(x, y))
                         }
@@ -175,7 +177,11 @@ class PicoStereoTestActivity : Activity() {
         val keyboard = PicoButton(PicoIcons.KEYBOARD, "Keyboard", handleBar, { screen.toggleKeyboard() })
         val settings = PicoButton(PicoIcons.SETTINGS, "Settings", true, { showPanel() })
         screen.setBar(
-            if (handleBar) PicoScreen.BAR_HANDLE else PicoScreen.BAR_AUTO_HIDE,
+            when {
+                handleBar -> PicoScreen.BAR_HANDLE
+                holdBar -> PicoScreen.BAR_HOLD
+                else -> PicoScreen.BAR_AUTO_HIDE
+            },
             listOf(PicoButton(PicoIcons.BACK, "Back", true, { finish() }), play),
             listOf(keyboard, settings),
         )

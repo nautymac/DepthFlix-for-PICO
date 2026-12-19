@@ -37,7 +37,12 @@ import kotlinx.coroutines.delay
 /** Registers the app's windows with PICO OS: this one, and the stereo screen's. */
 object PicoHome {
     @JvmStatic
-    fun install(app: android.app.Application) = PicoStereo.install(app, ::homeWindow)
+    fun install(app: android.app.Application) = install(app, null)
+
+    /** The same, with the activity whose window the stereo picture is to be shown in (PicoHost). */
+    @JvmStatic
+    fun install(app: android.app.Application, host: Class<out androidx.activity.ComponentActivity>?) =
+        PicoStereo.install(app, host, ::homeWindow)
 }
 
 private fun homeWindow(scope: SpatialAppScope) =

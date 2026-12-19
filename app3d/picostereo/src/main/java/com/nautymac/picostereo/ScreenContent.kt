@@ -57,6 +57,18 @@ private const val RELEASE_DELAY_MS = 400L
 /** How long the picture takes to move aside for the panel, and back. */
 private const val MOVE_MS = 200
 
+/** [PicoScreen.BAR_HOLD]: a pinch is held when it lasts this long and goes no further than that. */
+private const val HOLD_STILL_MS = 600L
+
+/**
+ * A pinched hand moves the pointer, and it is never still: on the headset a hold that was meant
+ * went 24 dp and more within the time above. One that is meant to move goes much further.
+ */
+private val HOLD_SLOP = 72.dp
+
+/** How long a short pinch presses, for what looks at a button only now and then, such as a game. */
+private const val PRESS_MS = 50L
+
 /** A pinch this close to the panel was probably meant for the panel. */
 private val PANEL_MARGIN = 48.dp
 
@@ -156,10 +168,54 @@ private fun Modifier.picturePointer(screen: PicoScreen?): Modifier {
                 if (start.x < picture.left + picture.width - PANEL_MARGIN.toPx()) screen.closePanel()
                 return@awaitEachGesture
             }
-            // A pinch that goes to the PC also says the viewer is done with the bar.
-            if (screen.barMode == PicoScreen.BAR_HANDLE) screen.barShown = false
-            screen.dispatchTouch(MotionEvent.ACTION_DOWN, fractionX(start.x), fractionY(start.y))
             var last = start
+            if (screen.barMode == PicoScreen.BAR_HOLD) {
+                val slop = HOLD_SLOP.toPx()
+                val began = System.currentTimeMillis()
+                fun note(what: String) =
+                    Log.i(
+                        PicoStereo.TAG,
+                        "pinch $what after ${System.currentTimeMillis() - began} ms, " +
+                            "${((last - start).getDistance() / density).toInt()} of ${HOLD_SLOP.value.toInt()} dp",
+                    )
+                var pressed = true
+                var lost = false
+                val decided =
+                    withTimeoutOrNull(HOLD_STILL_MS) {
+                        while (pressed && !lost && (last - start).getDistance() < slop) {
+                            val change =
+                                awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                            if (change == null) {
+                                lost = true
+                            } else {
+                                last = change.position
+                                pressed = change.pressed
+                            }
+                        }
+                        true
+                    }
+                if (lost) return@awaitEachGesture
+                if (decided == null) {
+                    note("held: the bar")
+                    screen.showBar()
+                    return@awaitEachGesture
+                }
+                note(if (pressed) "moves" else "let go: a tap")
+                if (!pressed) {
+                    screen.barShown = false
+                    val x = fractionX(start.x)
+                    val y = fractionY(start.y)
+                    screen.dispatchTouch(MotionEvent.ACTION_DOWN, x, y)
+                    Handler(Looper.getMainLooper())
+                        .postDelayed({ screen.dispatchTouch(MotionEvent.ACTION_UP, x, y) }, PRESS_MS)
+                    return@awaitEachGesture
+                }
+            }
+            // A pinch that goes to the PC also says the viewer is done with the bar.
+            if (screen.barMode == PicoScreen.BAR_HANDLE || screen.barMode == PicoScreen.BAR_HOLD) {
+                screen.barShown = false
+            }
+            screen.dispatchTouch(MotionEvent.ACTION_DOWN, fractionX(start.x), fractionY(start.y))
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.firstOrNull { it.id == down.id }

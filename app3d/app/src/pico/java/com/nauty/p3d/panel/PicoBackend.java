@@ -271,7 +271,8 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
     public void onScreenClosed() {
         screen = null;
         Activity a = activity;
-        if (a != null && !a.isFinishing()) {
+        // 다시 만들어지는 중인 재생 화면(다른 영상으로 바뀔 때)은 닫지 않는다.
+        if (a != null && !a.isFinishing() && !a.isDestroyed() && !a.isChangingConfigurations()) {
             Toast.makeText(a, R.string.pico_screen_closed, Toast.LENGTH_LONG).show();
             a.finish();
         }

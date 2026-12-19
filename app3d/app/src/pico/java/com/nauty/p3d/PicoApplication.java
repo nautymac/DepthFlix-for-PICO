@@ -11,7 +11,8 @@ public class PicoApplication extends Application {
         super.onCreate();
         // 웹 엔진(Gecko)은 페이지마다 프로세스를 따로 띄운다. 거기서는 창을 등록할 일이 없다.
         if (!getPackageName().equals(getProcessName())) return;
-        PicoHome.install(this);
+        // 재생 화면은 PICO 의 창 안에 뜨고 입체 그림도 그 안에 나온다 (PlayerBase).
+        PicoHome.install(this, PlayerActivity.class);
         PicoActions.register(this);
     }
 }

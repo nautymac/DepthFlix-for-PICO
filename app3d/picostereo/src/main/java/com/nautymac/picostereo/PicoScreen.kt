@@ -140,6 +140,13 @@ class PicoScreen internal constructor(
          * already mean something else (a click on the PC), so they cannot open the bar.
          */
         const val BAR_HANDLE = 2
+
+        /**
+         * Like [BAR_AUTO_HIDE], for a picture whose short pinches already mean something else: a
+         * pinch held on the picture brings the bar, and never reaches the listener.
+         * Other pinches reach it once they are let go or move, so that the two can be told apart.
+         */
+        const val BAR_HOLD = 3
     }
 
     internal var config by mutableStateOf(config)
@@ -320,11 +327,11 @@ class PicoScreen internal constructor(
      * What the bar under the picture holds: buttons, the timeline if [setTimeline] was called,
      * then more buttons. Calling it again with new buttons does not bring a hidden bar back.
      *
-     * @param mode [BAR_NONE], [BAR_AUTO_HIDE] or [BAR_HANDLE]
+     * @param mode [BAR_NONE], [BAR_AUTO_HIDE], [BAR_HANDLE] or [BAR_HOLD]
      */
     fun setBar(mode: Int, leading: List<PicoButton>, trailing: List<PicoButton>) =
         PicoStereo.runOnMain {
-            if (barMode != mode) barShown = mode == BAR_AUTO_HIDE
+            if (barMode != mode) barShown = mode == BAR_AUTO_HIDE || mode == BAR_HOLD
             barMode = mode
             barLeading = leading
             barTrailing = trailing
@@ -336,6 +343,13 @@ class PicoScreen internal constructor(
             if (barHeld == held) return@runOnMain
             barHeld = held
             if (held) barShown = true else barUses++
+        }
+
+    /** Brings the bar, or keeps it a while longer. */
+    fun showBar() =
+        PicoStereo.runOnMain {
+            barShown = true
+            barUses++
         }
 
     /** Shows or hides the bar. */
@@ -434,6 +448,10 @@ class PicoScreen internal constructor(
         config = config.withConvert2d(false)
     }
 
+    /** The picture is in the app's own window ([PicoHost]), not in a screen window. */
+    var hosted = false
+        internal set
+
     private var hiddenTask = -1
 
     /** [hideApp] took the app's own window away, so its activity is stopped without meaning it. */
@@ -448,6 +466,8 @@ class PicoScreen internal constructor(
      * [close] brings the window back, and so does the viewer closing the screen.
      */
     fun hideApp(activity: Activity) {
+        // The picture is in that very window.
+        if (hosted) return
         if (detached || isAppHidden) return
         val task = activity.taskId
         // Set first: the activity is told to stop before the call returns on some systems.

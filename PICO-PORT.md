@@ -193,3 +193,22 @@ SMB·DLNA·USB, 자막, 화면 창을 재생 중에 닫았을 때.
 - 에뮬레이터: arm64 번역기가 libxul 의 캐시 명령(`dc civac`, `ic ivau`)과 JIT 를 못 돌린다. `tools/emupatch.py` 로 그 명령을 뺀 시험용 APK 를 만들고,
   `tools/gecko-emulator.yaml` 을 `/data/local/tmp/<패키지>-geckoview-config.yaml` 로 넣은 뒤 `am set-debug-app --persistent <패키지>`. 헤드셋에는 필요 없다.
   에뮬레이터에는 Widevine 도, 2D→3D 변환기도 없다. 영상이 초록 격자로 깨질 때가 있는데 헤드셋에서 확인할 것.
+
+## 재생 화면을 창 하나로 (2026-12-19, 에뮬레이터만)
+
+- 전에는 파일·USB 영상과 사진을 볼 때 창이 셋이었다: 첫 화면, 재생 화면(`PlayerActivity`, 평범한 창, 뒤로 숨김),
+  입체 그림 창. PICO OS 는 작업 목록을 연 뒤 숨긴 창을 마지막 그림 그대로 다시 내놓는다 (DroidDeck 3D 에서 확인).
+  이제 재생 화면이 PICO 의 창(`WindowContainer`) 안에 뜨고 그림도 그 안에 나온다: `:picostereo` 의 `PicoHost`
+  (DroidDeck 3D, Lumelight 와 같은 것). 웹 영상은 전부터 첫 화면 창 안이었다(`openInside`).
+- `PlayerBase`(pico 는 `ComponentActivity`, 다른 판은 `Activity` 그대로): `onCreate` 맨 앞 `passOnToOwnWindow`
+  (SDK 창으로 다시 열고 이 인스턴스는 끝), 뷰를 붙이기 **전에** `showInOwnWindow(root)` — 패널이 그림을 열 때
+  이 창이 이미 있어야 그림이 따로 창을 만들지 않는다.
+- 재생 창이 떠 있을 때 다른 영상을 고르면 SDK 에 창을 다시 청하지 않고 그 화면에 새 인텐트를 주고 `recreate()`.
+  다시 청하면 PICO OS 가 화면을 바꿔 끼운 뒤 창을 닫아 버렸다. 다시 만들어지는 동안 그림 창이 닫혀도
+  `PicoBackend.onScreenClosed` 는 화면을 끝내지 않는다(`isChangingConfigurations`).
+- 다른 앱이 읽기 권한을 붙여 넘긴 파일(`FLAG_GRANT_READ_URI_PERMISSION`)은 넘기지 않고 예전 방식으로 연다:
+  권한이 처음 인스턴스에 붙어 있다.
+- 재생 화면 테마는 비치는 것(`PicoPlayerTheme`). 불투명하면 그림이 설정 패널에 밀려 작아질 때 그림 밖이 검다.
+- 에뮬레이터 확인: 3D·2D 영상, 3D 사진, 재생 중 설정(그림 옆, 뒤 비침), 화면 크기 조절, 재생 중 다른 영상 고르기,
+  "목록"으로 돌아가기 — 창은 첫 화면과 재생 화면 둘뿐. 확인 못 한 것: 헤드셋, USB 의 파일, 다른 앱에서 넘긴 파일,
+  작업 목록 뒤 검은 창이 정말 없어지는지, 헤드셋 2D→3D 변환기(에뮬레이터에 없음).

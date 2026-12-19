@@ -84,6 +84,9 @@ object PicoIcons {
     @JvmField val LIST = R.drawable.picostereo_list
     @JvmField val PLAY = R.drawable.picostereo_play
     @JvmField val PAUSE = R.drawable.picostereo_pause
+    @JvmField val PLAY_PAUSE = R.drawable.picostereo_play_pause
+    @JvmField val FULLSCREEN = R.drawable.picostereo_fullscreen
+    @JvmField val DRAG = R.drawable.picostereo_drag
     @JvmField val REWIND = R.drawable.picostereo_rewind
     @JvmField val FORWARD = R.drawable.picostereo_forward
     @JvmField val PREVIOUS = R.drawable.picostereo_previous
