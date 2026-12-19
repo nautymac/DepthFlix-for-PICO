@@ -1,7 +1,7 @@
 # Lume Pad 2 포팅 — 진행 상태
 
 기준일 2026-09-04. 기기: `LumePadGen2` / `LPD-20W`, **Android 12**, arm64-v8a.
-무선 디버깅 `192.168.50.119:40529` (페어링 완료).
+무선 디버깅으로 연결 (페어링 완료).
 
 참고 노트: `D:\OneDrive\temp\lume-pad-2-cnsdk-notes.md` (사용자가 Artemis 포크에서 실기로 정리한 것).
 

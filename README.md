@@ -63,11 +63,14 @@ which does not depend on that list.
 
 ## Install
 
-There is no release yet. Build it as below, then:
+Pre-releases are on the [Releases](https://github.com/nautymac/DepthFlix-for-PICO/releases) page. With
+developer mode and USB debugging on the headset:
 
 ```
-adb install -r app3d/app/build/outputs/apk/picoGithub/debug/app-pico-github-debug.apk
+adb install -r DepthFlix-PICO-<version>.apk
 ```
+
+A build of your own is `app3d/app/build/outputs/apk/picoGithub/debug/app-pico-github-debug.apk`.
 
 Package `com.nauty.p3d.pico`. Allow storage access the first time it starts.
 

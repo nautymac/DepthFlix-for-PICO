@@ -54,11 +54,14 @@ Prime Video에서는 자막, 음성, 재생 속도, 화질, 다음 화도 막대
 
 ## 설치
 
-아직 릴리스가 없습니다. 아래처럼 빌드한 뒤 설치합니다.
+[Releases](https://github.com/nautymac/DepthFlix-for-PICO/releases)에 시험판(pre-release)이 있습니다.
+헤드셋의 개발자 모드와 USB 디버깅을 켜고:
 
 ```
-adb install -r app3d/app/build/outputs/apk/picoGithub/debug/app-pico-github-debug.apk
+adb install -r DepthFlix-PICO-<버전>.apk
 ```
+
+직접 빌드하면 `app3d/app/build/outputs/apk/picoGithub/debug/app-pico-github-debug.apk`입니다.
 
 패키지 이름은 `com.nauty.p3d.pico`입니다. 처음 실행할 때 저장소 권한을 허용하세요.
 
