@@ -1,6 +1,7 @@
 package com.nauty.p3d;
 
 import android.content.Intent;
+import android.os.Bundle;
 import android.view.View;
 
 import androidx.activity.ComponentActivity;
@@ -55,6 +56,28 @@ public abstract class PlayerBase extends ComponentActivity {
         return true;
     }
 
+    /** 목록 창을 다시 열 때 함께 넘길 것 (goHome). */
+    private Bundle homeExtras;
+
+    /** 재생을 끝내고 목록 창으로: 그 창의 탭(HomeView.Tab 이름)과 바로 열 웹 주소. */
+    void goHome(String tab, String page) {
+        homeExtras = new Bundle();
+        if (tab != null) homeExtras.putString(MainActivity.EXTRA_HOME_TAB, tab);
+        if (page != null) homeExtras.putString(MainActivity.EXTRA_HOME_PAGE, page);
+        finish();
+    }
+
+    /** 다른 영상을 이 화면에서 연다: 창은 그대로, 화면만 새로 만든다. */
+    void playInPlace(Intent intent) {
+        if (inOwnWindow()) {
+            setIntent(PicoHost.asHosted(intent));
+            recreate();
+            return;
+        }
+        startActivity(intent);
+        finish();
+    }
+
     /** 이 화면이 PICO 의 창 안에 떠 있다. */
     boolean inOwnWindow() {
         return PicoHost.isHosted(this);
@@ -81,8 +104,10 @@ public abstract class PlayerBase extends ComponentActivity {
         PicoHost.release(this);
         super.onDestroy();
         if (backToList) {
-            getApplicationContext().startActivity(new Intent(getApplicationContext(), MainActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            Intent list = new Intent(getApplicationContext(), MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (homeExtras != null) list.putExtras(homeExtras);
+            getApplicationContext().startActivity(list);
         }
     }
 }

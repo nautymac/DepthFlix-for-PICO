@@ -28,6 +28,7 @@ private constructor(
     internal val on: Boolean,
     internal val first: Runnable?,
     internal val second: Runnable?,
+    internal val buttons: List<PicoButton> = emptyList(),
 ) {
     companion object {
         internal const val HEADER = 0
@@ -36,9 +37,17 @@ private constructor(
         internal const val TOGGLE = 3
         internal const val STEPPER = 4
         internal const val TEXT = 5
+        internal const val TABS = 6
+        internal const val ITEM = 7
 
         /** A heading over the lines that follow. */
         @JvmStatic fun header(label: String) = PicoRow(HEADER, label, "", false, null, null)
+
+        /**
+         * A row of tabs, an icon over a word, as at the top of an app's window. [PicoButton.selected]
+         * marks the one that is shown, and its icon is the one to draw then.
+         */
+        @JvmStatic fun tabs(tabs: List<PicoButton>) = PicoRow(TABS, "", "", false, null, null, tabs)
 
         /** Plain text, for a question or an explanation. */
         @JvmStatic fun text(text: String) = PicoRow(TEXT, text, "", false, null, null)
@@ -47,6 +56,11 @@ private constructor(
         @JvmStatic
         fun action(label: String, value: String, onClick: Runnable) =
             PicoRow(ACTION, label, value, false, onClick, null)
+
+        /** One line that leads somewhere, with [count] (or any short word) at its right end. */
+        @JvmStatic
+        fun item(label: String, count: String, onClick: Runnable) =
+            PicoRow(ITEM, label, count, false, onClick, null)
 
         /** One of several choices. */
         @JvmStatic

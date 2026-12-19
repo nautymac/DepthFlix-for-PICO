@@ -34,4 +34,12 @@
     <string name="pico_size">화면 크기</string>
     <string name="pico_reset_place">화면을 기본 크기와 위치로</string>
     <string name="pico_screen">화면</string>
+    <string name="pico_list_earlier">앞의 %1$d개 더 보기</string>
+    <string name="pico_list_later">뒤의 %1$d개 더 보기</string>
+    <string name="pico_list_folders">다른 폴더 보기 (목록 창)</string>
+    <string name="pico_browse_empty">저장소에 아무것도 없습니다.</string>
+    <string name="pico_browse_no_usb">꽂힌 USB 저장 장치가 없습니다.</string>
+    <string name="pico_browse_in_list">목록 창</string>
+    <string name="pico_browse_more_online">주소 입력·검색 (목록 창)</string>
+    <string name="pico_browse">찾아보기</string>
 </resources>

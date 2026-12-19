@@ -10,4 +10,17 @@ public abstract class PlayerBase extends Activity {
     boolean showInOwnWindow(View root) { return false; }
 
     boolean inOwnWindow() { return false; }
+
+    void goHome(String tab, String page) {
+        android.content.Intent list = new android.content.Intent(this, MainActivity.class);
+        if (tab != null) list.putExtra(MainActivity.EXTRA_HOME_TAB, tab);
+        if (page != null) list.putExtra(MainActivity.EXTRA_HOME_PAGE, page);
+        startActivity(list);
+        finish();
+    }
+
+    void playInPlace(android.content.Intent intent) {
+        startActivity(intent);
+        finish();
+    }
 }

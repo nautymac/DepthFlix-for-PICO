@@ -215,6 +215,7 @@ class PicoScreen internal constructor(
 
     /** The viewer can resize the window; the panel is placed by its width. */
     internal var windowWidth by mutableStateOf(ScreenSize.DEFAULT.dp)
+    internal var windowHeight by mutableStateOf((ScreenSize.DEFAULT * 9 / 16).dp)
 
     /** The width, in dp, that the window is to have. */
     internal var wantedWidth by mutableIntStateOf(ScreenSize.load(appContext))

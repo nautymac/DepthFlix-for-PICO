@@ -418,7 +418,11 @@ private fun StereoPanel(screen: PicoScreen, modifier: Modifier = Modifier) {
     val converter = LocalPhysicalLengthConverter.current
     BoxWithConstraints(modifier = modifier) {
         val windowWidth = maxWidth
-        SideEffect { screen.windowWidth = windowWidth }
+        val windowHeight = maxHeight
+        SideEffect {
+            screen.windowWidth = windowWidth
+            screen.windowHeight = windowHeight
+        }
         KeepSize(screen, windowWidth.value, maxHeight.value)
         val areaWidth = converter.dpToLength(maxWidth, LengthUnit.Meters)
         val areaHeight = converter.dpToLength(maxHeight, LengthUnit.Meters)

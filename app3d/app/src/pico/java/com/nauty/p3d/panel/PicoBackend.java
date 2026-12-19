@@ -359,6 +359,11 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
     private void updateBar() {
         List<PicoButton> left = new ArrayList<>();
         List<PicoButton> right = new ArrayList<>();
+        // 찾아보기: 그림 옆에서 고른다. 목록: 재생을 끝내고 큰 목록 창으로.
+        left.add(new PicoButton(com.nauty.p3d.home.R.drawable.home_folder,
+                activity.getString(R.string.pico_browse), false, () -> {
+                    if (listShown && screen.isPanelOpen()) screen.closePanel(); else showList();
+                }, listShown && screen.isPanelOpen()));
         left.add(button(PicoIcons.LIST, R.string.pico_list, true, remote::backToList));
         if (remote.isPhoto()) {
             left.add(button(PicoIcons.REWIND, R.string.pico_back_10, false, () -> remote.skip(-300_000L)));
@@ -394,8 +399,27 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
         return PicoRow.action(activity.getString(label), value, click);
     }
 
+    /** 지금 패널이 그림 옆 목록이다. */
+    private boolean listShown;
+    private com.nauty.p3d.PicoBrowser browser;
+
+    /** 그림 옆에 목록 창과 같은 탭(영상·사진·온라인·저장소)으로 고를 것을 띄운다. 그림은 비켜난다. */
+    private void showList() {
+        if (screen == null || remote == null) return;
+        if (browser == null) {
+            browser = new com.nauty.p3d.PicoBrowser(activity, remote, (title, rows, back) -> {
+                if (screen == null) return;
+                settingsShown = false;
+                listShown = true;
+                screen.showPanel(title, rows, back);
+            });
+        }
+        browser.open();
+    }
+
     private void showSettings() {
         settingsShown = true;
+        listShown = false;
         List<PicoRow> rows = new ArrayList<>();
         rows.add(PicoRow.header(activity.getString(R.string.pico_screen)));
         rows.add(PicoRow.stepper(activity.getString(R.string.pico_size), screen.getSizeText(),

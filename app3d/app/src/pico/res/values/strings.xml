@@ -34,4 +34,12 @@
     <string name="pico_size">Screen size</string>
     <string name="pico_reset_place">Screen to its usual size and place</string>
     <string name="pico_screen">Screen</string>
+    <string name="pico_list_earlier">%1$d earlier</string>
+    <string name="pico_list_later">%1$d more</string>
+    <string name="pico_list_folders">Other folders (the list window)</string>
+    <string name="pico_browse_empty">Nothing here.</string>
+    <string name="pico_browse_no_usb">No USB drive is attached.</string>
+    <string name="pico_browse_in_list">List window</string>
+    <string name="pico_browse_more_online">An address or a search (the list window)</string>
+    <string name="pico_browse">Browse</string>
 </resources>

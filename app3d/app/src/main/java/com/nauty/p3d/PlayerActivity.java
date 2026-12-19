@@ -766,6 +766,26 @@ public class PlayerActivity extends PlayerBase
         finish();
     }
 
+    // ------------------------------------------------------------ 그림 옆 목록 (헤드셋)
+    //
+    // 재생 화면에서 "목록"을 누르면 목록 창으로 돌아가지 않고 그림 옆에 목록을 띄운다
+    // (PicoBrowser). 거기서 고른 것은 이 화면에서 연다.
+
+    private void openFromPanel(Intent i) {
+        Uri uri = i.getData();
+        if (uri == null || uri.equals(pendingUri)) return;
+        if (isPhoto && i.getBooleanExtra(EXTRA_PHOTO, false) && photos != null) {
+            int at = MediaLibrary.indexOf(photos, uri);
+            if (at >= 0) {
+                // 같은 목록 안에서 넘기는 것과 같다.
+                showPhoto(at - Math.max(0, photoIndex), true);
+                return;
+            }
+        }
+        savePositionNow();
+        playInPlace(i);
+    }
+
     // ---------------------------------------------------------- 설정 패널
 
     private View buildSettingsPanel() {
@@ -1521,6 +1541,12 @@ public class PlayerActivity extends PlayerBase
         }
 
         @Override public void backToList()         { PlayerActivity.this.backToList(); }
+        @Override public Uri current()              { return pendingUri; }
+        @Override public void open(Intent i)        { PlayerActivity.this.openFromPanel(i); }
+        @Override public void goHome(String tab, String page) {
+            savePositionNow();
+            PlayerActivity.this.goHome(tab, page);
+        }
         @Override public void togglePlay()         { btnPlay.performClick(); }
         @Override public void skip(long deltaMs)   { PlayerActivity.this.skip(deltaMs); }
         @Override public void swipePhoto(int d)    { showPhoto(d, true); }

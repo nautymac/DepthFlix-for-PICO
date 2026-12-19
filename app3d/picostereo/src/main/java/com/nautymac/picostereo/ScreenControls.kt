@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -292,7 +293,14 @@ private fun SidePanel(screen: PicoScreen, panel: PicoPanel) {
         cornerRadius = 28.dp,
         focusable = false,
     ) {
-        Column(modifier = Modifier.width(PANEL_WIDTH).padding(16.dp)) {
+        // As tall as the picture beside it, whatever is in it: a panel that grows and shrinks with
+        // each page was restless to look at.
+        val picture =
+            PictureArea.besidePanel(
+                screen.windowWidth.value, screen.windowHeight.value, screen.aspect,
+                PANEL_SPACE.value, TOGETHER.value)
+        val tall = maxOf(picture.height, 360f).dp
+        Column(modifier = Modifier.width(PANEL_WIDTH).height(tall).padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -319,7 +327,7 @@ private fun SidePanel(screen: PicoScreen, panel: PicoPanel) {
                 Column(
                     modifier =
                         Modifier.fillMaxWidth()
-                            .heightIn(max = 600.dp)
+                            .weight(1f)
                             .verticalScroll(rememberScrollState())
                             .padding(top = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -348,6 +356,15 @@ private fun PanelRow(row: PicoRow) {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         PicoRow.STEPPER -> Stepper(row)
+        PicoRow.TABS -> Tabs(row.buttons)
+        PicoRow.ITEM ->
+            ListItem(
+                modifier = Modifier.fillMaxWidth().clickable { row.first?.run() },
+                headlineContent = { Text(row.label, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
+                trailingContent = {
+                    Text(row.value, style = PicoTheme.typography.bodyMedium, color = PicoTheme.colorScheme.labelSecondary)
+                },
+            )
         else ->
             ListItem(
                 modifier = Modifier.fillMaxWidth().clickable { row.first?.run() },
@@ -368,6 +385,30 @@ private fun PanelRow(row: PicoRow) {
                     }
                 },
             )
+    }
+}
+
+@Composable
+private fun Tabs(tabs: List<PicoButton>) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        tabs.forEach { tab ->
+            val foreground =
+                if (tab.selected) PicoTheme.colorScheme.labelPrimaryLight else PicoTheme.colorScheme.labelPrimary
+            val background = if (tab.selected) PicoTheme.colorScheme.interaction else Color.Transparent
+            Button(
+                onClick = { tab.onClick.run() },
+                size = ButtonDefaults.Regular,
+                colors = ButtonDefaults.buttonColors(containerColor = background, contentColor = foreground),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(painterResource(tab.icon), contentDescription = null, modifier = Modifier.size(24.dp))
+                    Text(tab.label, style = PicoTheme.typography.labelMedium, maxLines = 1)
+                }
+            }
+        }
     }
 }
 

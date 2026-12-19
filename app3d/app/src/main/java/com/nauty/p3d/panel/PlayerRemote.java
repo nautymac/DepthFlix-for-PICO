@@ -24,6 +24,18 @@ public interface PlayerRemote {
     void setWatched(boolean visible);
 
     void backToList();
+
+    /** 지금 보는 것. */
+    android.net.Uri current();
+
+    /** 영상·사진을 이 화면에서 연다. 같은 목록의 사진이면 넘기기만 한다. */
+    void open(android.content.Intent playerIntent);
+
+    /**
+     * 재생을 끝내고 목록 창으로. {@code tab} 은 HomeView.Tab 의 이름("ONLINE" 등) 이나 null,
+     * {@code page} 는 그 창에서 바로 열 웹 주소나 null.
+     */
+    void goHome(String tab, String page);
     void togglePlay();
     /** 영상은 이만큼 이동, 사진은 이전/다음 장 (5분 이상이면 열 장). */
     void skip(long deltaMs);

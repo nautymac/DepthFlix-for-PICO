@@ -97,6 +97,11 @@ public class MainActivity extends HomeBase {
     private static java.lang.ref.WeakReference<MainActivity> current =
             new java.lang.ref.WeakReference<>(null);
 
+    /** 열 때 보일 탭 (HomeView.Tab 이름). 재생 화면의 목록에서 "온라인" 등을 고르면 온다. */
+    static final String EXTRA_HOME_TAB = "home_tab";
+    /** 열자마자 띄울 웹 주소. */
+    static final String EXTRA_HOME_PAGE = "home_page";
+
     /** 살아 있는 목록 화면. 없으면 null. */
     static MainActivity alive() {
         MainActivity m = current.get();
@@ -128,6 +133,7 @@ public class MainActivity extends HomeBase {
         }
 
         handleShareIntent(getIntent());
+        if (view != null) openAsked(getIntent());
     }
 
     private void buildTabletUi() {
@@ -291,6 +297,19 @@ public class MainActivity extends HomeBase {
         openFolder = null;
         savePlace();
         reload();
+    }
+
+    /** 재생 화면에서 고른 탭과 주소 (EXTRA_HOME_TAB, EXTRA_HOME_PAGE). */
+    private void openAsked(Intent i) {
+        String wanted = i == null ? null : i.getStringExtra(EXTRA_HOME_TAB);
+        if (wanted != null) {
+            try {
+                new HeadsetListener().onTab(HomeView.Tab.valueOf(wanted));
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        String page = i == null ? null : i.getStringExtra(EXTRA_HOME_PAGE);
+        if (page != null) view.openPage(page);
     }
 
     // ---- 보던 자리 기억 (헤드셋) ----
