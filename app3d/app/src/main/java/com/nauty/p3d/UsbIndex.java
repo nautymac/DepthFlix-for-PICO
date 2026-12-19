@@ -96,29 +96,51 @@ final class UsbIndex {
         running = null;
     }
 
-    /** 마지막으로 물어본 드라이브와 그 답. */
+    /** 마지막으로 물어본 드라이브, 그 답, 물어본 때. */
     private static String askedVolume;
     private static boolean askedAnswer;
+    private static long askedAt;
+    /** "색인하지 않는다" 는 답은 이만큼 지나면 다시 물어본다. 색인이 늦게 시작되는 기기가 있다. */
+    private static final long ASK_AGAIN_MS = 30_000;
 
     /**
      * 이 드라이브를 안드로이드가 스스로 색인하는가. 그러면 보통 목록에 이미 나온다.
      *
      * MediaStore.getExternalVolumeNames 로는 알 수 없다: PICO OS 에서 거기에는 이름이 있지만
      * 정작 조회하면 그런 볼륨이 없다고 한다 (Space Pro 에서 확인). 그래서 조회해 본다.
+     *
+     * 조회가 된다는 것만으로도 알 수 없다. Space Pro 에서 USB 의 영상을 한 번 틀고 나면
+     * 그 볼륨 이름으로 조회가 되기 시작하는데(빈 목록이 온다), 색인은 여전히 하지 않는다
+     * (ModernMediaScanner 가 /mnt/media_rw 경로를 거절한다). 그때 "색인한다" 고 믿고 훑기를
+     * 그만둬서 USB 의 사진·영상이 목록에서 통째로 사라졌다. 그래서 실제로 든 것이 있는지를 본다.
      */
     private static boolean systemIndexes(Context c, String volume) {
         if (Build.VERSION.SDK_INT < 29) return false;
-        if (volume.equals(askedVolume)) return askedAnswer;
-        askedVolume = volume;
-        try (Cursor q = c.getContentResolver().query(
-                MediaStore.Video.Media.getContentUri(volume.toLowerCase(Locale.US)),
-                new String[]{MediaStore.Video.Media._ID}, null, null, null)) {
-            askedAnswer = q != null;
-        } catch (Exception e) {
-            askedAnswer = false;
+        long now = SystemClock.elapsedRealtime();
+        if (volume.equals(askedVolume) && (askedAnswer || now - askedAt < ASK_AGAIN_MS)) {
+            return askedAnswer;
         }
-        Log.i("DepthFlix", "usb " + volume + (askedAnswer ? ": indexed by Android" : ": we look through it"));
+        boolean was = askedAnswer, same = volume.equals(askedVolume);
+        askedVolume = volume;
+        askedAt = now;
+        String name = volume.toLowerCase(Locale.US);
+        askedAnswer = holds(c, MediaStore.Video.Media.getContentUri(name))
+                || holds(c, MediaStore.Images.Media.getContentUri(name));
+        if (!same || was != askedAnswer) {
+            Log.i("DepthFlix", "usb " + volume
+                    + (askedAnswer ? ": indexed by Android" : ": we look through it"));
+        }
         return askedAnswer;
+    }
+
+    /** 이 목록에 하나라도 들어 있는가. 없는 볼륨이면 조회가 예외를 낸다. */
+    private static boolean holds(Context c, Uri list) {
+        try (Cursor q = c.getContentResolver().query(list,
+                new String[]{MediaStore.MediaColumns._ID}, null, null, null)) {
+            return q != null && q.getCount() > 0;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     static boolean scanning() { return running != null && doneAt == 0; }
