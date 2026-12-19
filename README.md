@@ -5,7 +5,8 @@
 A 3D video and photo viewer for PICO headsets (PICO OS 6). It decodes the file itself and shows the left
 and right picture to the matching eye. Nothing is captured from the display.
 
-> **Work in progress.** Tested on the PICO emulator 6.3.0 only. Not yet confirmed on a headset.
+> **Work in progress.** Used on a PICO Space Pro (PICO OS 6.3.1): 3D videos and photos from a USB drive, and
+> YouTube and Prime Video in 3D, work there. The notes of each pre-release say what is checked on the emulator only.
 
 ## What it plays
 
