@@ -14,34 +14,14 @@ import android.util.Log;
  * 이름에 3d 만 있고 sbs/tab 이 없어서 2D 로 잡히고, 그러면 SBS 프레임을 통째로
  * 좌우에 복제해서 화면에 같은 그림이 두 개 나온다.
  *
- * 원리: SBS 로 인코딩된 프레임은 좌/우 절반이 시차만큼만 다르고 거의 같다.
- * 그래서 절반끼리의 차이를 프레임 자체의 대비와 비교하면 판별된다.
- * 2D 프레임은 좌/우 절반이 서로 다른 장면이라 차이가 대비와 비슷한 수준으로 크다.
+ * 원리: 한 쌍의 두 그림은 같은 장면을 두 자리에서 본 것이라, 한쪽의 어느 부분이든
+ * 다른 쪽에서 조금 옆에 있다. 그 대응을 찾는 일은 {@link StereoMatch} 가 한다.
+ * 전에는 두 절반을 제자리에서 그대로 견줬는데, 시차가 큰 게임 스크린샷은 절반 넘게
+ * 2D 로 잡혀서 2D→3D 변환으로 넘어갔다 (StereoMatch 주석의 실측).
  */
 public final class StereoDetect {
 
     private static final String TAG = "P3D";
-
-    /** 절반끼리의 차이가 대비의 이 비율보다 작으면 같은 그림으로 본다. */
-    private static final float SAME_RATIO = 0.38f;
-    /** 이보다 대비가 낮은 프레임(검은 화면, 로고 페이드 등)은 표본에서 제외한다. */
-    private static final float MIN_CONTRAST = 8f;
-    /**
-     * 닮은 쪽이 반대쪽보다 이 배수만큼은 더 닮아야 그 배치로 인정한다.
-     *
-     * 절대 문턱만으로는 갈리지 않기 때문이다. 실측하면 진짜 2D 클립이
-     * 좌우차/대비 0.221 인데 진짜 half-SBS 인 레고 배트맨은 0.292 로 오히려 더 컸다.
-     * 어디에 선을 그어도 둘 중 하나는 반드시 틀린다.
-     *
-     * 갈라주는 것은 좌우와 상하의 비다. SBS 프레임은 좌우 절반이 시차만큼만 다른데
-     * 상하 절반은 서로 다른 장면이라 차이가 몇 배로 벌어진다.
-     *     블레이드 러너  좌우 0.07~0.18   상하 0.83~1.34    4~13배
-     *     레고 배트맨    좌우 0.21~0.29   상하 1.09~1.33    4~6배
-     *     2D 클립        좌우 0.221      상하 0.276        1.25배
-     */
-    private static final float SAME_MARGIN = 2.0f;
-
-    private static final int N = 32;   // 비교용 축소 해상도
 
     private StereoDetect() {}
 
@@ -99,8 +79,7 @@ public final class StereoDetect {
                     + ", 원본 " + metaW + "x" + metaH + ")");
 
             // 해상도가 결정적이면 표본 투표를 볼 필요가 없다.
-            // 3.56:1 짜리 영상은 2D 일 수 없다. 반대로 픽셀 판별은 시차가 큰 소스에서
-            // 2D 라고 답하는 일이 있다 (detectImage 주석의 실측 참고).
+            // 3.56:1 짜리 영상은 2D 일 수 없다.
             SourceFormat byAspect = SourceFormat.fromAspect(aspW, aspH);
             // Only very wide is decisive. Tall/square (TB full by shape) is also every
             // portrait phone video: unless the pixels say 2D or SBS, it is TB.
@@ -154,63 +133,38 @@ public final class StereoDetect {
 
     /** 1=SBS, 2=TB, 0=2D, -1=판단보류(대비 부족) */
     private static int classify(Bitmap bmp) {
-        int w = bmp.getWidth(), h = bmp.getHeight();
-        if (w < 16 || h < 16) return -1;
-
-        float[] left  = gray(bmp, 0,     0,     w / 2, h);
-        float[] right = gray(bmp, w / 2, 0,     w / 2, h);
-        float[] top   = gray(bmp, 0,     0,     w,     h / 2);
-        float[] bot   = gray(bmp, 0,     h / 2, w,     h / 2);
-
-        float contrast = Math.max(stddev(left), stddev(right));
-        if (contrast < MIN_CONTRAST) return -1;
-
-        float dSbs = meanAbsDiff(left, right);
-        float dTb  = meanAbsDiff(top, bot);
-
-        Log.i(TAG, String.format(java.util.Locale.US,
-                "  표본 대비 %.1f  좌우차/대비 %.3f  상하차/대비 %.3f",
-                contrast, dSbs / contrast, dTb / contrast));
-
-        boolean isSbs = dSbs < contrast * SAME_RATIO && dSbs * SAME_MARGIN < dTb;
-        boolean isTb  = dTb  < contrast * SAME_RATIO && dTb  * SAME_MARGIN < dSbs;
-
-        if (isSbs) return 1;
-        if (isTb)  return 2;
-        return 0;
-    }
-
-    /** 지정 영역을 NxN 회색조로 축소. */
-    private static float[] gray(Bitmap bmp, int x0, int y0, int w, int h) {
-        float[] out = new float[N * N];
-        for (int j = 0; j < N; j++) {
-            int sy = y0 + (int) ((j + 0.5f) * h / N);
-            for (int i = 0; i < N; i++) {
-                int sx = x0 + (int) ((i + 0.5f) * w / N);
-                int p = bmp.getPixel(
-                        Math.min(sx, bmp.getWidth() - 1),
-                        Math.min(sy, bmp.getHeight() - 1));
-                out[j * N + i] = 0.299f * ((p >> 16) & 255)
-                               + 0.587f * ((p >> 8) & 255)
-                               + 0.114f * (p & 255);
+        Bitmap small = bmp;
+        try {
+            // 반씩 줄인다. 한 번에 크게 줄이면 점을 건너뛰어 읽어서 좌우 절반이 서로 다르게 깨진다.
+            while (small.getWidth() > StereoMatch.MAX_WIDTH) {
+                Bitmap half = Bitmap.createScaledBitmap(small,
+                        small.getWidth() / 2, small.getHeight() / 2, true);
+                if (small != bmp) small.recycle();
+                small = half;
             }
+            int w = small.getWidth(), h = small.getHeight();
+            int[] px = new int[w * h];
+            small.getPixels(px, 0, w, 0, 0, w, h);
+            float[] gray = new float[w * h];
+            for (int i = 0; i < gray.length; i++) {
+                int p = px[i];
+                gray[i] = 0.299f * ((p >> 16) & 255)
+                        + 0.587f * ((p >> 8) & 255)
+                        + 0.114f * (p & 255);
+            }
+            float[] shares = new float[2];
+            int vote = StereoMatch.classify(gray, w, h, shares);
+            Log.i(TAG, String.format(java.util.Locale.US,
+                    "  표본 %dx%d  짝 찾은 블록: 좌우 %.2f  상하 %.2f  -> %s", w, h,
+                    shares[0], shares[1],
+                    vote == 1 ? "SBS" : vote == 2 ? "TB" : vote == 0 ? "2D" : "보류"));
+            return vote;
+        } catch (Throwable t) {
+            Log.w(TAG, "스테레오 판별용 축소 실패", t);
+            return -1;
+        } finally {
+            if (small != bmp) small.recycle();
         }
-        return out;
-    }
-
-    private static float meanAbsDiff(float[] a, float[] b) {
-        float s = 0;
-        for (int i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]);
-        return s / a.length;
-    }
-
-    private static float stddev(float[] a) {
-        float m = 0;
-        for (float v : a) m += v;
-        m /= a.length;
-        float s = 0;
-        for (float v : a) s += (v - m) * (v - m);
-        return (float) Math.sqrt(s / a.length);
     }
 
     /** half / full 은 프레임 종횡비로 가른다. */
@@ -249,11 +203,7 @@ public final class StereoDetect {
 
             // 해상도가 결정적이면 픽셀은 볼 필요가 없다.
             //
-            // 3.56:1 짜리 사진은 2D 일 수 없다. 그런데 픽셀 판별은 게임 스크린샷에서
-            // 자주 2D 라고 답한다 — 3D Vision 계열은 영화보다 시차를 훨씬 크게 주기
-            // 때문이다. 실측: Aragami 스크린샷(3344x940, 진짜 full-SBS)이 좌우차/대비
-            // 0.648, 상하차/대비 1.131 로 나와 문턱(0.38)과 배수(2.0) 양쪽 다 못 넘겼다.
-            // 이런 프레임에서는 해상도가 훨씬 강한 증거다.
+            // 3.56:1 짜리 사진은 2D 일 수 없다. 픽셀이 뭐라 하든 해상도가 더 강한 증거다.
             SourceFormat byAspect = SourceFormat.fromAspect(w, h);
             // Only very wide is decisive. Tall or square photos are mostly ordinary
             // portrait photos and screenshots (828x1792 was shown as TB): look at the
@@ -264,7 +214,7 @@ public final class StereoDetect {
                 return byAspect;
             }
 
-            // 판별에는 축소본이면 충분하다 (32x32 격자로 비교한다).
+            // 판별에는 축소본이면 충분하다.
             android.graphics.BitmapFactory.Options o =
                     new android.graphics.BitmapFactory.Options();
             o.inSampleSize = 1;
