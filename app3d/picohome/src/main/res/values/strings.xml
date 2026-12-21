@@ -36,7 +36,7 @@
     <string name="web_reload">Reload</string>
     <string name="web_as_phone">Phone page</string>
     <string name="web_as_computer">Computer page</string>
-    <string name="web_watch">Watch in 3D</string>
+    <string name="web_watch">Full-screen 3D</string>
     <string name="web_no_video">No video was found on this page. Start it and try again.</string>
     <string name="web_use_page_button">Press the player\'s own fullscreen button to go to the 3D screen.</string>
     <string name="web_no_converter">The headset could not start 2D to 3D, so the video is shown flat.</string>
@@ -70,7 +70,6 @@
     <string name="home_favorites">Favorites</string>
     <string name="home_favorite_add">Add to favorites</string>
     <string name="home_favorite_remove">Remove from favorites</string>
-    <string name="web_page_3d_on">Page 3D on</string>
-    <string name="web_page_3d_off">Page 3D off</string>
+    <string name="web_page_3d">Auto 3D</string>
     <string name="web_depth_short">Depth %1$s</string>
 </resources>

@@ -12,6 +12,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import com.nautymac.picostereo.PicoScreenInside
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.pico.spatial.ui.design.Switch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -359,20 +364,7 @@ private fun WebBar(web: WebPlayer) {
             ) {
                 Text(stringResource(if (web.mobile) R.string.web_as_computer else R.string.web_as_phone))
             }
-            // Page 3D, and how deep: the headset's own three steps.
-            Button(
-                onClick = { web.togglePageThreeD() },
-                size = ButtonDefaults.Regular,
-                colors =
-                    if (web.pageThreeD) ButtonDefaults.buttonColors()
-                    else
-                        ButtonDefaults.buttonColors(
-                            containerColor = Color.Transparent,
-                            contentColor = PicoTheme.colorScheme.labelSecondary,
-                        ),
-            ) {
-                Text(stringResource(if (web.pageThreeD) R.string.web_page_3d_on else R.string.web_page_3d_off))
-            }
+            // How deep the 2D to 3D goes: the headset's own three steps.
             Button(
                 onClick = { web.nextDepth() },
                 size = ButtonDefaults.Regular,
@@ -384,12 +376,28 @@ private fun WebBar(web: WebPlayer) {
             ) {
                 Text(stringResource(R.string.web_depth_short, web.depthName()))
             }
+            // Page 3D on or off, right beside the big 3D.
+            val pageThreeD = stringResource(R.string.web_page_3d)
+            Row(
+                Modifier.clip(RoundedCornerShape(50))
+                    .clickable { web.togglePageThreeD() }
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = pageThreeD
+                        stateDescription = if (web.pageThreeD) "on" else "off"
+                    }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(pageThreeD, style = PicoTheme.typography.bodyLarge)
+                Switch(checked = web.pageThreeD, onCheckedChange = { web.togglePageThreeD() })
+            }
             Button(
                 onClick = { web.watch() },
                 size = ButtonDefaults.Regular,
                 leadingIcon = {
                     Icon(
-                        painterResource(com.nautymac.picostereo.PicoIcons.STEREO),
+                        painterResource(com.nautymac.picostereo.PicoIcons.FULLSCREEN),
                         contentDescription = null,
                         modifier = Modifier.size(22.dp),
                     )

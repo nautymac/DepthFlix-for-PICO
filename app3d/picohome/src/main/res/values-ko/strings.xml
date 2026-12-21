@@ -36,7 +36,7 @@
     <string name="web_reload">새로고침</string>
     <string name="web_as_phone">모바일 화면</string>
     <string name="web_as_computer">PC 화면</string>
-    <string name="web_watch">3D로 보기</string>
+    <string name="web_watch">전체 화면 3D</string>
     <string name="web_no_video">이 페이지에서 영상을 찾지 못했습니다. 영상을 재생한 뒤 다시 눌러 주세요.</string>
     <string name="web_use_page_button">플레이어의 전체 화면 버튼을 누르면 3D 화면으로 넘어갑니다.</string>
     <string name="web_no_converter">헤드셋의 2D→3D 변환을 시작하지 못해 평면으로 보여 줍니다.</string>
@@ -70,7 +70,6 @@
     <string name="home_favorites">즐겨찾기</string>
     <string name="home_favorite_add">즐겨찾기에 넣기</string>
     <string name="home_favorite_remove">즐겨찾기에서 빼기</string>
-    <string name="web_page_3d_on">페이지 3D 켬</string>
-    <string name="web_page_3d_off">페이지 3D 끔</string>
+    <string name="web_page_3d">자동 3D</string>
     <string name="web_depth_short">강도 %1$s</string>
 </resources>
