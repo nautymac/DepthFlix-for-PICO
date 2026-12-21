@@ -264,6 +264,10 @@ internal class GeckoEngine(private val activity: Activity, private val events: W
             e.javaClass.simpleName
         }
 
+    override fun snapshot(done: (android.graphics.Bitmap?) -> Unit) {
+        runCatching { page.capturePixels().accept({ done(it) }, { done(null) }) }.onFailure { done(null) }
+    }
+
     override fun hideVideo() {
         val target = display ?: return
         display = null

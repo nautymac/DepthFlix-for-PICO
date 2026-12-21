@@ -57,6 +57,9 @@ internal interface WebEngine {
     /** Draws what is in fullscreen into [surface]. Returns null, or why it cannot. */
     fun showVideoOn(surface: Surface, width: Int, height: Int): String?
 
+    /** The page as it is seen now, or null. Main thread. */
+    fun snapshot(done: (android.graphics.Bitmap?) -> Unit)
+
     /** Lets go of the surface; it is released right after. */
     fun hideVideo()
 
@@ -220,6 +223,20 @@ internal class WebViewEngine(private val activity: Activity, private val events:
     }
 
     override fun hideVideo() = pageSurface.dismiss()
+
+    override fun snapshot(done: (android.graphics.Bitmap?) -> Unit) {
+        val w = web.width
+        val h = web.height
+        if (w <= 0 || h <= 0) return done(null)
+        done(
+            runCatching {
+                    android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also {
+                        web.draw(android.graphics.Canvas(it))
+                    }
+                }
+                .getOrNull()
+        )
+    }
 
     override fun leaveFullscreen() {
         pageSurface.dismiss()

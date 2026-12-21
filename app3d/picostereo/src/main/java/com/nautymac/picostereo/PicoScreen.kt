@@ -449,6 +449,12 @@ class PicoScreen internal constructor(
         config = config.withConvert2d(false)
     }
 
+    /**
+     * The window takes the picture's shape. Off for a picture that stands somewhere inside a window
+     * which keeps its own, such as a video where it is on a web page.
+     */
+    var keepsWindowShape = true
+
     /** The picture is in the app's own window ([PicoHost]), not in a screen window. */
     var hosted = false
         internal set

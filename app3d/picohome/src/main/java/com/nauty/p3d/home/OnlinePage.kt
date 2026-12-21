@@ -1,7 +1,16 @@
 package com.nauty.p3d.home
 
 import android.view.ViewGroup
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import com.nautymac.picostereo.PicoScreenInside
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -239,17 +248,65 @@ private fun Entry(
 internal fun WebPage(web: WebPlayer, hidden: Boolean) {
     val engine = web.page ?: return
     val view = engine.view
-    Column(Modifier.fillMaxSize().alpha(if (hidden) 0f else 1f)) {
-        if (!hidden) WebBar(web)
-        // The two engines' views are not each other's.
-        key(engine) {
-            AndroidView(
-                factory = {
-                    (view.parent as? ViewGroup)?.removeView(view)
-                    view
-                },
-                modifier = Modifier.fillMaxWidth().weight(1f),
-            )
+    val inPage = web.inPage
+    // With page 3D the page stays in sight: the video's place in it is the stereo picture.
+    val gone = hidden && inPage == null
+    Column(Modifier.fillMaxSize().alpha(if (gone) 0f else 1f)) {
+        if (!gone) WebBar(web)
+        Box(
+            Modifier.fillMaxWidth().weight(1f).pointerInput(web) {
+                // Every touch on the page holds page 3D off for a while. While a video is in 3D the
+                // page shows nothing but that video: the first touch takes the page back.
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val wasVideo = web.inPage?.let { it.photo == null } == true
+                    web.leaveInPage()
+                    if (wasVideo) {
+                        down.consume()
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
+            }
+        ) {
+            // The two engines' views are not each other's.
+            key(engine) {
+                AndroidView(
+                    factory = {
+                        (view.parent as? ViewGroup)?.removeView(view)
+                        view
+                    },
+                    modifier = Modifier.fillMaxSize().alpha(if (inPage?.picture != null) 0f else 1f),
+                )
+            }
+            val screen = web.screen
+            if (inPage != null && screen != null) {
+                // The page as it was, while the engine shows nothing but the video. A pinch on it
+                // is a pinch back to the page.
+                inPage.picture?.let { picture ->
+                    Image(
+                        picture,
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    // Kept inside the page: the picture fits itself into what is left.
+                    val left = inPage.left.coerceIn(0f, 1f)
+                    val top = inPage.top.coerceIn(0f, 1f)
+                    val right = (inPage.left + inPage.width).coerceIn(left, 1f)
+                    val bottom = (inPage.top + inPage.height).coerceIn(top, 1f)
+                    Box(
+                        Modifier.offset(maxWidth * left, maxHeight * top)
+                            .size(maxWidth * (right - left), maxHeight * (bottom - top))
+                    ) {
+                        PicoScreenInside(screen)
+                    }
+                }
+            }
         }
     }
 }
@@ -301,6 +358,31 @@ private fun WebBar(web: WebPlayer) {
                     ),
             ) {
                 Text(stringResource(if (web.mobile) R.string.web_as_computer else R.string.web_as_phone))
+            }
+            // Page 3D, and how deep: the headset's own three steps.
+            Button(
+                onClick = { web.togglePageThreeD() },
+                size = ButtonDefaults.Regular,
+                colors =
+                    if (web.pageThreeD) ButtonDefaults.buttonColors()
+                    else
+                        ButtonDefaults.buttonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = PicoTheme.colorScheme.labelSecondary,
+                        ),
+            ) {
+                Text(stringResource(if (web.pageThreeD) R.string.web_page_3d_on else R.string.web_page_3d_off))
+            }
+            Button(
+                onClick = { web.nextDepth() },
+                size = ButtonDefaults.Regular,
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = PicoTheme.colorScheme.labelSecondary,
+                    ),
+            ) {
+                Text(stringResource(R.string.web_depth_short, web.depthName()))
             }
             Button(
                 onClick = { web.watch() },

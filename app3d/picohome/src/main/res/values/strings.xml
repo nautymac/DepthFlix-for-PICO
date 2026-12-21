@@ -70,4 +70,7 @@
     <string name="home_favorites">Favorites</string>
     <string name="home_favorite_add">Add to favorites</string>
     <string name="home_favorite_remove">Remove from favorites</string>
+    <string name="web_page_3d_on">Page 3D on</string>
+    <string name="web_page_3d_off">Page 3D off</string>
+    <string name="web_depth_short">Depth %1$s</string>
 </resources>

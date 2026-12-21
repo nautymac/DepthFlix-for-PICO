@@ -63,10 +63,12 @@ private fun HomeWindow() {
     val context = LocalContext.current
     val home = remember(context) { context.homeActivity() }?.home ?: return
     val screen = home.web.screen
-    WindowLooks(screen)
+    // A video in 3D where it is on the page: the window stays as it is, tabs and all.
+    val inPage = home.web.inPage != null
+    WindowLooks(if (inPage) null else screen)
     PicoTheme {
         Messages(home)
-        if (screen == null) Tabs(home)
+        if (screen == null || inPage) Tabs(home)
         Box(Modifier.fillMaxSize()) {
             when {
                 home.tab == HomeTab.ONLINE && home.web.page != null -> WebPage(home.web, screen != null)
@@ -74,7 +76,7 @@ private fun HomeWindow() {
                 home.tab == HomeTab.STORAGE && !home.insideDrive -> StoragePage(home)
                 else -> LibraryPage(home)
             }
-            if (screen != null) {
+            if (screen != null && !inPage) {
                 PicoScreenInside(screen)
                 WebOverPicture(home.web)
             }

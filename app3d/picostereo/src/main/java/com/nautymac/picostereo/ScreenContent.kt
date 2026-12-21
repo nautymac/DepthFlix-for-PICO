@@ -399,6 +399,7 @@ private fun KeepSize(screen: PicoScreen, width: Float, height: Float) {
     // The window has the picture's own shape: what is left over would show as a dark edge behind it.
     val aspect = screen.aspect
     LaunchedEffect(screen, screen.wantedWidth, aspect) {
+        if (!screen.keepsWindowShape) return@LaunchedEffect
         val shaped = kotlin.math.abs(height - width / aspect) < 8f
         if (shaped && kotlin.math.abs(screen.windowWidth.value - screen.wantedWidth) < 8f) return@LaunchedEffect
         val w = with(density) { screen.wantedWidth.dp.roundToPx() }
@@ -406,6 +407,7 @@ private fun KeepSize(screen: PicoScreen, width: Float, height: Float) {
         Log.i(PicoStereo.TAG, "window to ${screen.wantedWidth}dp: $done")
     }
     LaunchedEffect(screen, width) {
+        if (!screen.keepsWindowShape) return@LaunchedEffect
         // Longer than the system takes to carry out a size asked for above.
         delay(1_500)
         screen.resizedByHand(width)
