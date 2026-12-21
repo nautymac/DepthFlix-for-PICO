@@ -1,9 +1,9 @@
-# DepthFlix for PICO
+# DepthFlix for PICO Space Pro
 
 [English](README.md) · **한국어**
 
-PICO 헤드셋(PICO OS 6)용 3D 영상·사진 뷰어입니다. 파일을 앱이 직접 풀어서 왼쪽 그림은 왼눈에, 오른쪽 그림은
-오른눈에 보여 줍니다. 화면을 캡처하지 않습니다.
+PICO Space Pro(PICO OS 6)용 3D 영상·사진 뷰어입니다. 파일을 앱이 직접 풀어서 왼쪽 그림은 왼눈에, 오른쪽 그림은
+오른눈에 보여 줍니다. 화면을 캡처하지 않습니다. PICO Space Pro 전용이며 다른 PICO 헤드셋은 지원하지 않습니다.
 
 > **만드는 중입니다.** PICO Space Pro(PICO OS 6.3.1)에서 쓰고 있습니다. USB의 3D 영상·사진과 유튜브·Prime Video의
 > 3D 보기가 거기서 됩니다. 에뮬레이터에서만 확인한 것은 각 시험판(pre-release) 안내에 적습니다.

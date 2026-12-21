@@ -1,9 +1,10 @@
-# DepthFlix for PICO
+# DepthFlix for PICO Space Pro
 
 **English** · [한국어](README.ko.md)
 
-A 3D video and photo viewer for PICO headsets (PICO OS 6). It decodes the file itself and shows the left
-and right picture to the matching eye. Nothing is captured from the display.
+A 3D video and photo viewer for the PICO Space Pro (PICO OS 6). It decodes the file itself and shows the left
+and right picture to the matching eye. Nothing is captured from the display. It is made for the PICO Space Pro
+only; other PICO headsets are not supported.
 
 > **Work in progress.** Used on a PICO Space Pro (PICO OS 6.3.1): 3D videos and photos from a USB drive, and
 > YouTube and Prime Video in 3D, work there. The notes of each pre-release say what is checked on the emulator only.
