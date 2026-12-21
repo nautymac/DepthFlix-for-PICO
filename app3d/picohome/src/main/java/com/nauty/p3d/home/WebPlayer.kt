@@ -14,8 +14,6 @@ import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.nautymac.picostereo.PicoButton
@@ -33,6 +31,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** How the two eyes' pictures are in the page's video. */
 internal enum class WebLayout {
@@ -111,28 +110,12 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
     var pageThreeD by mutableStateOf(false)
         private set
 
-    /**
-     * Where on the page the video or photo in 3D is, as parts of the page's visible size. For a video,
-     * [picture] is the page as it was, shown while the page itself has nothing but the video; for a
-     * photo, [photo] is its part of the page, which goes through the 2D to 3D in its place.
-     */
-    class InPage(
-        val left: Float,
-        val top: Float,
-        val width: Float,
-        val height: Float,
-        val picture: ImageBitmap?,
-        val photo: android.graphics.Bitmap? = null,
-    )
-
-    /** The video or photo in 3D where it is on the page, while there is one. */
-    var inPage by mutableStateOf<InPage?>(null)
+    var inPage by mutableStateOf<PageMedia?>(null)
         private set
-    private var asked: InPage? = null
     private var looking: Job? = null
     private var paused = false
     private var touchedAt = 0L
-    private var photoJob: Job? = null
+    private var drawing: Job? = null
 
     private fun loadChoices() {
         depth =
@@ -148,6 +131,7 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
     fun open(input: String) {
         val text = input.trim()
         if (text.isEmpty()) return
+        leaveInPage()
         val address = addressOf(text)
         // For trying things on the emulator, where Gecko does not run:
         // adb shell setprop log.tag.DepthFlixWebView DEBUG
@@ -163,6 +147,7 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
 
     fun togglePageThreeD() {
         pageThreeD = !pageThreeD
+        Log.i(TAG, "Auto 3D enabled: $pageThreeD")
         prefs.edit().putBoolean(KEY_PAGE_3D, pageThreeD).apply()
         if (pageThreeD) {
             lookForVideo()
@@ -177,6 +162,7 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         depth = if (depth >= PicoScreen.DEPTH_STRONG) PicoScreen.DEPTH_SUBTLE else depth + 1
         prefs.edit().putInt(KEY_DEPTH, depth).apply()
         screen?.setDepth(depth)
+        Log.i(TAG, "Auto 3D depth selected: $depth")
     }
 
     fun depthName() = text(DEPTH_NAMES[depth - 1])
@@ -187,65 +173,33 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         if (inPage != null) leaveScreen()
     }
 
-    /** The page is touched: no 3D comes about while someone is at work on it. */
-    fun touched() {
-        touchedAt = SystemClock.uptimeMillis()
-    }
+    private fun idle() = !paused && SystemClock.uptimeMillis() - touchedAt > LEFT_ALONE_MS
 
     private fun lookForVideo() {
         if (looking?.isActive == true) return
         looking =
             scope.launch {
-                while (isActive && pageThreeD && page != null) {
-                    delay(LOOK_MS)
-                    val idle = SystemClock.uptimeMillis() - touchedAt > LEFT_ALONE_MS
-                    if (screen == null && asked == null && !paused && idle) tryInPage()
-                    else if (inPage?.photo != null) followPhoto()
+                while (isActive && pageThreeD) {
+                    delay(if (inPage == null) LOOK_MS else FOLLOW_MS)
+                    val engine = page ?: break
+                    if (!idle() || (screen != null && inPage == null)) continue
+                    val before = inPage
+                    val raw = withTimeoutOrNull(2_000) {
+                        suspendCancellableCoroutine<String?> { waiting ->
+                            engine.findMedia { if (waiting.isActive) waiting.resume(it) }
+                        }
+                    }
+                    // A touch, navigation, switch or manual fullscreen can overtake the bridge reply.
+                    if (page !== engine || !idle() || !pageThreeD || inPage !== before) continue
+                    val found = PageMedia.parse(raw)
+                    if (before != null) {
+                        if (found == null || !before.samePlace(found)) leaveScreen()
+                    } else if (found != null && screen == null && found.frameWidth(engine.view) >= 64 &&
+                        found.frameHeight(engine.view) >= 64) {
+                        openScreen(found)
+                    }
                 }
             }
-    }
-
-    private fun place(raw: String?): Pair<String, List<Float>>? {
-        val parts = (raw?.trim('"') ?: "").split(',')
-        val n = parts.drop(1).mapNotNull { it.toFloatOrNull() }
-        if (n.size < 4 || n[2] <= 0f || n[3] <= 0f) return null
-        return parts[0] to n
-    }
-
-    private suspend fun tryInPage() {
-        val (kind, n) = place(js(PageScripts.INPAGE_FIND)) ?: return
-        val engine = page ?: return
-        val shot = suspendCancellableCoroutine<android.graphics.Bitmap?> { waiting ->
-            engine.snapshot { if (waiting.isActive) waiting.resume(it) }
-        }
-        if (screen != null || page !== engine || !pageThreeD) return
-        if (kind == "img") {
-            val photo = shot?.let { cut(it, n) } ?: return
-            asked = InPage(n[0], n[1], n[2], n[3], null, photo)
-            openScreen()
-            return
-        }
-        val chosen = InPage(n[0], n[1], n[2], n[3], shot?.asImageBitmap())
-        asked = chosen
-        engine.run(PageScripts.USE_CHOSEN + PageScripts.ARM_FULLSCREEN) { result ->
-            val parts = (result?.trim('"') ?: "").split(':')
-            if (parts[0] != "armed") {
-                asked = null
-                return@run
-            }
-            tap(
-                engine.view,
-                parts.getOrNull(1)?.toFloatOrNull() ?: .5f,
-                parts.getOrNull(2)?.toFloatOrNull() ?: .5f,
-            )
-            // No fullscreen for it: that video is passed over from now on.
-            main.postDelayed({
-                if (asked === chosen && screen == null) {
-                    asked = null
-                    run(PageScripts.INPAGE_SKIP)
-                }
-            }, 1800)
-        }
     }
 
     private fun create(gecko: Boolean): WebEngine {
@@ -257,6 +211,7 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
 
     private inner class PageEvents : WebEngine.Events {
         override fun onAddress(url: String, canGoBack: Boolean, canGoForward: Boolean) {
+            if (url != this@WebPlayer.url) leaveInPage()
             this@WebPlayer.url = url
             this@WebPlayer.canGoBack = canGoBack
             this@WebPlayer.canGoForward = canGoForward
@@ -266,13 +221,19 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
             this@WebPlayer.progress = progress
         }
 
-        override fun onFullscreen() = openScreen()
+        override fun onScroll() = leaveInPage()
+
+        override fun onFullscreen() {
+            if (inPage != null) leaveScreen()
+            openScreen()
+        }
 
         override fun onFullscreenLeft() = leaveScreen()
     }
 
     /** Leaves the web altogether: the page is let go, the sign-ins stay. */
     fun close() {
+        looking?.cancel()
         leaveScreen()
         val engine = page ?: return
         page = null
@@ -284,18 +245,22 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
     }
 
     fun goBack() {
+        leaveInPage()
         page?.goBack()
     }
 
     fun goForward() {
+        leaveInPage()
         page?.goForward()
     }
 
     fun reload() {
+        leaveInPage()
         page?.reload()
     }
 
     fun toggleMobile() {
+        leaveInPage()
         mobile = !mobile
         page?.setMobile(mobile)
         favorites.seenAs(url, mobile)
@@ -310,50 +275,31 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         open(input)
     }
 
-    /** Another tab, or nobody is looking: the page is not to go on playing. */
-    /** The photo's part of the page as it is seen; even sizes, which the converter wants. */
-    private fun cut(page: android.graphics.Bitmap, n: List<Float>): android.graphics.Bitmap? {
-        val x = (n[0] * page.width).toInt().coerceIn(0, page.width - 2)
-        val y = (n[1] * page.height).toInt().coerceIn(0, page.height - 2)
-        val w = ((n[2] * page.width).toInt().coerceAtMost(page.width - x)) / 2 * 2
-        val h = ((n[3] * page.height).toInt().coerceAtMost(page.height - y)) / 2 * 2
-        if (w < 64 || h < 64) return null
-        return runCatching { android.graphics.Bitmap.createBitmap(page, x, y, w, h) }.getOrNull()
-    }
-
-    /** A photo in 3D stays only while it stays where it is: the page may be scrolled by a stick. */
-    private suspend fun followPhoto() {
-        val shown = inPage ?: return
-        val now = place(js(PageScripts.INPAGE_WHERE))?.second
-        if (inPage !== shown) return
-        val moved =
-            now == null ||
-                abs(now[0] - shown.left) > .01f ||
-                abs(now[1] - shown.top) > .01f ||
-                abs(now[2] - shown.width) > .01f
-        if (moved) leaveScreen()
-    }
-
-    /** The photo, over and over: the converter works on a stream of frames. */
-    private fun drawPhoto(surface: Surface, photo: android.graphics.Bitmap) {
-        photoJob?.cancel()
-        photoJob =
+    private fun drawMedia(surface: Surface, media: PageMedia) {
+        val view = page?.view ?: return
+        drawing?.cancel()
+        drawing =
             scope.launch {
-                while (isActive && surface.isValid) {
-                    runCatching {
-                        val canvas = surface.lockHardwareCanvas()
-                        try {
-                            canvas.drawColor(android.graphics.Color.BLACK)
-                            canvas.drawBitmap(photo, 0f, 0f, null)
-                        } finally {
-                            surface.unlockCanvasAndPost(canvas)
-                        }
+                var first = true
+                while (isActive && inPage === media && surface.isValid) {
+                    if (!view.isAttachedToWindow || view.width == 0 || view.height == 0) break
+                    try {
+                        media.draw(view, surface)
+                    } catch (e: RuntimeException) {
+                        Log.w(TAG, "Auto 3D could not draw the media", e)
+                        break
                     }
-                    delay(PHOTO_MS)
+                    if (first) {
+                        Log.i(TAG, "Auto 3D first frame: " + if (media.video) "video" else "photo")
+                        first = false
+                    }
+                    delay(if (media.video) VIDEO_MS else PHOTO_MS)
                 }
+                if (isActive && inPage === media) leaveInPage()
             }
     }
 
+    /** Another tab, or nobody is looking: the page is not to go on playing. */
     fun pause() {
         paused = true
         if (inPage != null) leaveScreen()
@@ -378,7 +324,7 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
     fun watch() {
         val engine = page ?: return
         if (screen != null) leaveScreen()
-        asked = null
+        leaveInPage()
         engine.run(PageScripts.ARM_FULLSCREEN) { raw ->
             val parts = (raw?.trim('"') ?: "").split(':')
             when (parts[0]) {
@@ -419,60 +365,51 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
     }
 
     private fun config(): PicoScreen.Config {
-        // Where it is on the page: the picture has the shape it has there.
-        val place = inPage ?: asked
-        place?.photo?.let { photo ->
+        inPage?.let { media ->
+            val view = checkNotNull(page).view
+            val width = media.frameWidth(view)
+            val height = media.frameHeight(view)
             return PicoScreen.Config(
-                photo.width, photo.height, photo.width.toFloat() / photo.height,
-                PicoScreen.LAYOUT_MONO, true, true, 30f)
+                width, height, width.toFloat() / height, PicoScreen.LAYOUT_MONO, true, true, 30f)
         }
-        val view = page?.view
-        val aspect =
-            if (place != null && view != null && view.height > 0)
-                (place.width * view.width / (place.height * view.height)).coerceIn(.3f, 4f)
-            else FRAME_W.toFloat() / FRAME_H
-        val high = (FRAME_W / aspect).toInt().coerceIn(240, 2160) / 2 * 2
         return PicoScreen.Config(
             FRAME_W,
-            high,
-            aspect,
+            FRAME_H,
+            FRAME_W.toFloat() / FRAME_H,
             when (layout) {
                 WebLayout.SIDE_BY_SIDE -> PicoScreen.LAYOUT_SBS
                 WebLayout.TOP_BOTTOM -> PicoScreen.LAYOUT_TB
                 else -> PicoScreen.LAYOUT_MONO
             },
-            layout == WebLayout.CONVERT || inPage != null || asked != null,
+            layout == WebLayout.CONVERT,
             true,
             60f,
         )
     }
 
-    private fun openScreen() {
+    private fun openScreen(media: PageMedia? = null) {
         if (screen != null) return
-        // Asked for by page 3D: shown where the video is, with no bar of its own.
-        inPage = asked
-        asked = null
+        inPage = media
         state = PlayerState()
         converterBroken = false
         // A pair of pictures is a matter of the one video; the next is most likely flat again.
         layout = if (prefs.getBoolean(KEY_FLAT, false)) WebLayout.FLAT else WebLayout.CONVERT
-        val opened = PicoStereo.openInside(activity, config(), ScreenEvents())
+        val opened = PicoStereo.openInside(activity, config(), ScreenEvents(media))
         opened.setDepth(depth)
         opened.keepsWindowShape = inPage == null
         screen = opened
         updateBar()
-        // A photo has no time, no title and nothing to follow.
-        watching = if (inPage?.photo != null) null else scope.launch { follow() }
+        watching = if (media == null) scope.launch { follow() } else null
     }
 
     /** Back to the page, with the video going on in it. */
     fun leaveScreen() {
         val closing = screen ?: return
         screen = null
-        photoJob?.cancel()
-        val photo = inPage?.photo != null
+        drawing?.cancel()
+        val inline = inPage != null
         inPage = null
-        if (photo) {
+        if (inline) {
             // The page never left; there is nothing to bring back.
             closing.close()
             return
@@ -485,19 +422,17 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         closing.close()
     }
 
-    private inner class ScreenEvents : PicoScreen.Listener {
+    private inner class ScreenEvents(private val media: PageMedia?) : PicoScreen.Listener {
         private var downX = 0f
         private var downY = 0f
 
         override fun onSurfaceReady(surface: Surface, width: Int, height: Int) {
-            val photo = inPage?.photo
-            if (photo != null) drawPhoto(surface, photo)
+            if (media != null) drawMedia(surface, media)
             else page?.showVideoOn(surface, width, height)?.let { say(it) }
         }
 
         override fun onSurfaceLost() {
-            photoJob?.cancel()
-            if (inPage?.photo == null) page?.hideVideo()
+            if (media == null) page?.hideVideo() else if (inPage === media) drawing?.cancel()
         }
 
         override fun onScreenClosed() = leaveScreen()
@@ -548,11 +483,6 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
                     (now.durationSeconds * 1000).toLong(),
                 ) { at ->
                     run(PageScripts.seekTo(at / 1000f))
-                }
-                // The video in 3D where it is came to its end, or was stopped: back to the page.
-                if (inPage != null && now.paused && rounds > 3) {
-                    leaveInPage()
-                    return
                 }
                 caption = if (captionsOn) now.caption else ""
                 skip = now.skip
@@ -800,6 +730,8 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         private const val KEY_PAGE_3D = "page_3d"
         private const val LOOK_MS = 700L
         private const val LEFT_ALONE_MS = 2_500L
+        private const val FOLLOW_MS = 250L
+        private const val VIDEO_MS = 33L
         private const val PHOTO_MS = 66L
         private const val KEY_CAPTIONS = "captions"
         private val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)

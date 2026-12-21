@@ -355,7 +355,9 @@ private class ScreenPipeline(private val context: Context, private val screen: P
         planeZ = 0.0f
         applyTransform()
         val global = entity.convertPositionTo(Vector3.ZERO, null)
-        planeZ = -global.z + FRONT_OFFSET_METERS
+        // An inline panel must coincide with the page. The normal foreground offset makes
+        // an off-centre picture appear larger and shifts it away from its original edges.
+        planeZ = -global.z + if (screen.keepsWindowShape) FRONT_OFFSET_METERS else 0.001f
         applyTransform()
     }
 

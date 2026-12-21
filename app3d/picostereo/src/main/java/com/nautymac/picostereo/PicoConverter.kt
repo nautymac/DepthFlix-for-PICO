@@ -61,6 +61,7 @@ internal class PicoConverter(private val app: Context) {
     @Volatile private var lastCompleted = -1
     @Volatile private var lastProgressAt = 0L
     private var submitted = 0
+    private var lastDepth = 0f
     private var dropped = 0
     private var frameRate = 60f
     private var stallReported = false
@@ -222,6 +223,7 @@ internal class PicoConverter(private val app: Context) {
                 inFlight[id] = image
                 if (lastProgressAt == 0L) lastProgressAt = now
             }
+            val frameDepth = depth
             val accepted =
                 image.hardwareBuffer.use { buffer ->
                     submit!!.invoke(
@@ -230,14 +232,19 @@ internal class PicoConverter(private val app: Context) {
                         image.width,
                         image.height,
                         buffer,
-                        depth,
+                        frameDepth,
                         lastCompleted,
                         id == 1,
                         frameRate,
                         describe(image),
                     ) as Int
                 }
-            if (accepted < 0) release(id)
+            if (accepted < 0) {
+                release(id)
+            } else if (frameDepth != lastDepth) {
+                lastDepth = frameDepth
+                Log.i(PicoStereo.TAG, "converter accepted frame $id at depth $frameDepth")
+            }
         } catch (e: Throwable) {
             if (id == 0) image.close() else release(id)
             if (!stallReported) {

@@ -4,7 +4,7 @@ const port = browser.runtime.connectNative("browser");
 port.onMessage.addListener((message) => {
   let value = null;
   try {
-    value = eval(message.script);
+    value = message.findMedia ? findPageMedia() : eval(message.script);
   } catch (e) {
     console.error("DepthFlix bridge", e);
   }

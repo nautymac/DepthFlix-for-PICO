@@ -1,7 +1,6 @@
 package com.nauty.p3d.home
 
 import android.view.ViewGroup
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -9,7 +8,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import com.nautymac.picostereo.PicoScreenInside
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.stateDescription
@@ -260,19 +258,14 @@ internal fun WebPage(web: WebPlayer, hidden: Boolean) {
         if (!gone) WebBar(web)
         Box(
             Modifier.fillMaxWidth().weight(1f).pointerInput(web) {
-                // Every touch on the page holds page 3D off for a while. While a video is in 3D the
-                // page shows nothing but that video: the first touch takes the page back.
+                // The browser stays live. Release the overlay before the page handles this gesture.
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val wasVideo = web.inPage?.let { it.photo == null } == true
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     web.leaveInPage()
-                    if (wasVideo) {
-                        down.consume()
-                        do {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            event.changes.forEach { it.consume() }
-                        } while (event.changes.any { it.pressed })
-                    }
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        web.leaveInPage()
+                    } while (event.changes.any { it.pressed })
                 }
             }
         ) {
@@ -283,21 +276,11 @@ internal fun WebPage(web: WebPlayer, hidden: Boolean) {
                         (view.parent as? ViewGroup)?.removeView(view)
                         view
                     },
-                    modifier = Modifier.fillMaxSize().alpha(if (inPage?.picture != null) 0f else 1f),
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
             val screen = web.screen
             if (inPage != null && screen != null) {
-                // The page as it was, while the engine shows nothing but the video. A pinch on it
-                // is a pinch back to the page.
-                inPage.picture?.let { picture ->
-                    Image(
-                        picture,
-                        contentDescription = null,
-                        contentScale = ContentScale.FillBounds,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     // Kept inside the page: the picture fits itself into what is left.
                     val left = inPage.left.coerceIn(0f, 1f)

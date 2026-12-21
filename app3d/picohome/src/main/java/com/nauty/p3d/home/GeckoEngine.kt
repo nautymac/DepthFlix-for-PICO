@@ -46,6 +46,8 @@ internal class GeckoEngine(private val activity: Activity, private val events: W
     private val waiting = HashMap<Int, (String?) -> Unit>()
     private var lastCall = 0
     private var closed = false
+    private var installingBridge = true
+    private var pendingAddress: String? = null
 
     override val view: View
         get() = page
@@ -53,7 +55,10 @@ internal class GeckoEngine(private val activity: Activity, private val events: W
     init {
         // The window is one of PICO's, whose content a SurfaceView does not take part in.
         page.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
-        page.coverUntilFirstPaint(android.graphics.Color.BLACK)
+        session.scrollDelegate =
+            object : GeckoSession.ScrollDelegate {
+                override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) = events.onScroll()
+            }
         session.contentDelegate =
             object : GeckoSession.ContentDelegate {
                 override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
@@ -125,9 +130,20 @@ internal class GeckoEngine(private val activity: Activity, private val events: W
         page.setSession(session)
         runtime.webExtensionController
             .ensureBuiltIn("resource://android/assets/gecko/bridge/", "bridge@depthflix")
-            .accept({ extension -> if (extension != null && !closed) listen(extension) }) {
+            .accept({ extension -> bridgeReady(extension) }) {
                 Log.w(TAG, "no script bridge", it)
+                bridgeReady(null)
             }
+    }
+
+    // A document_start script connects just once. Register the delegate before the first navigation,
+    // including after an extension upgrade. Browsing still works if installation fails.
+    private fun bridgeReady(extension: WebExtension?) {
+        if (closed) return
+        installingBridge = false
+        if (extension != null) listen(extension)
+        pendingAddress?.let { session.loadUri(it) }
+        pendingAddress = null
     }
 
     /**
@@ -179,7 +195,7 @@ internal class GeckoEngine(private val activity: Activity, private val events: W
 
     private fun reopen(why: String) {
         Log.w(TAG, "the page $why")
-        bridge = null
+        disconnectBridge()
         if (closed) return
         if (fullscreen) {
             fullscreen = false
@@ -189,12 +205,22 @@ internal class GeckoEngine(private val activity: Activity, private val events: W
         if (address.isNotEmpty()) session.loadUri(address)
     }
 
+    private fun disconnectBridge() {
+        bridge = null
+        val left = waiting.values.toList()
+        waiting.clear()
+        left.forEach { it(null) }
+    }
+
     private fun listen(extension: WebExtension) =
         session.webExtensionController.setMessageDelegate(
             extension,
             object : WebExtension.MessageDelegate {
                 override fun onConnect(port: WebExtension.Port) {
+                    if (closed) return
+                    disconnectBridge()
                     bridge = port
+                    Log.i(TAG, "Gecko media bridge connected")
                     port.setDelegate(
                         object : WebExtension.PortDelegate {
                             override fun onPortMessage(message: Any, port: WebExtension.Port) {
@@ -204,10 +230,7 @@ internal class GeckoEngine(private val activity: Activity, private val events: W
 
                             override fun onDisconnect(port: WebExtension.Port) {
                                 if (bridge !== port) return
-                                bridge = null
-                                val left = waiting.values.toList()
-                                waiting.clear()
-                                left.forEach { it(null) }
+                                disconnectBridge()
                             }
                         })
                 }
@@ -215,7 +238,9 @@ internal class GeckoEngine(private val activity: Activity, private val events: W
             "browser",
         )
 
-    override fun load(address: String) = session.loadUri(address)
+    override fun load(address: String) {
+        if (installingBridge) pendingAddress = address else session.loadUri(address)
+    }
 
     override fun goBack() = session.goBack()
 
@@ -233,15 +258,27 @@ internal class GeckoEngine(private val activity: Activity, private val events: W
 
     override fun setActive(active: Boolean) = session.setActive(active)
 
-    override fun run(script: String, result: ((String?) -> Unit)?) {
+    override fun run(script: String, result: ((String?) -> Unit)?) =
+        post(JSONObject().put("script", script), result)
+
+    override fun findMedia(result: (String?) -> Unit) = post(JSONObject().put("findMedia", true), result)
+
+    private fun post(message: JSONObject, result: ((String?) -> Unit)?) {
         val port = bridge
         if (port == null) {
             result?.invoke(null)
             return
         }
         val id = ++lastCall
-        if (result != null) waiting[id] = result
-        port.postMessage(JSONObject().put("id", id).put("script", script))
+        if (result != null) {
+            waiting[id] = result
+            page.postDelayed({ waiting.remove(id)?.invoke(null) }, 2_000)
+        }
+        try {
+            port.postMessage(message.put("id", id))
+        } catch (_: IllegalStateException) {
+            waiting.remove(id)?.invoke(null)
+        }
     }
 
     override fun showVideoOn(surface: Surface, width: Int, height: Int): String? =
@@ -263,10 +300,6 @@ internal class GeckoEngine(private val activity: Activity, private val events: W
             Log.e(TAG, "Gecko cannot draw the video", e)
             e.javaClass.simpleName
         }
-
-    override fun snapshot(done: (android.graphics.Bitmap?) -> Unit) {
-        runCatching { page.capturePixels().accept({ done(it) }, { done(null) }) }.onFailure { done(null) }
-    }
 
     override fun hideVideo() {
         val target = display ?: return

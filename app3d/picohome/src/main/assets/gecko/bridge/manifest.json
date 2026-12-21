@@ -1,11 +1,16 @@
 {
   "manifest_version": 2,
   "name": "DepthFlix bridge",
-  "version": "1.0",
-  "description": "Lets the app's own bar work the video of a YouTube page.",
+  "version": "1.2",
+  "description": "Finds media for Auto 3D and connects the browser bar to the player.",
   "browser_specific_settings": { "gecko": { "id": "bridge@depthflix" } },
   "content_scripts": [
-    { "matches": ["*://*.youtube.com/*", "*://localhost/*"], "js": ["bridge.js"], "run_at": "document_start" }
+    {
+      "matches": ["*://*.youtube.com/*", "https://*.instagram.com/*", "*://localhost/*"],
+      "exclude_matches": ["https://*.instagram.com/accounts/*", "https://*.instagram.com/challenge/*"],
+      "js": ["media.js", "bridge.js"],
+      "run_at": "document_start"
+    }
   ],
   "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons"]
 }

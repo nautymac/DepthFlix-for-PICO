@@ -20,8 +20,7 @@ internal object PageScripts {
   var vs=Array.prototype.slice.call(document.querySelectorAll('video'));
   if(!vs.length) return 'novideo';
   vs.sort(function(a,b){return b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight;});
-  var v=(window.__dfUse&&window.__dfInPage&&document.contains(window.__dfInPage))?window.__dfInPage:vs[0];
-  window.__dfUse=0; window.__sb3dVideo=v;
+  var v=vs[0]; window.__sb3dVideo=v;
   if(window.__sb3dCleanup){ try{window.__sb3dCleanup();}catch(e){} }
   var evs=['pointerdown','mousedown','touchstart','pointerup','mouseup','touchend','click'];
   var done=false, pressing=false;
@@ -52,74 +51,6 @@ internal object PageScripts {
  }catch(e){return 'error:'+e;}
 })()
 """
-
-    /**
-     * "Page 3D": once the page has been still for a moment, the playing video in sight, or else the
-     * largest photo in sight: "video" or "img", then where it is in the page's visible part
-     * (fractions). Empty when there is none. A video whose 3D did not come about is passed over
-     * until it plays something else.
-     */
-    const val INPAGE_FIND =
-        """
-(function(){
- try{
-  if(!window.__dfWatch){window.__dfWatch=1;window.__dfScrollAt=0;
-   addEventListener('scroll',function(){window.__dfScrollAt=Date.now();},{capture:true,passive:true});}
-  if(document.fullscreenElement) return '';
-  if(Date.now()-window.__dfScrollAt<700) return '';
-  var vv=window.visualViewport, ox=vv?vv.offsetLeft:0, oy=vv?vv.offsetTop:0;
-  var vw=vv?vv.width:innerWidth, vh=vv?vv.height:innerHeight;
-  function inView(e){
-   var r=e.getBoundingClientRect();
-   if(r.width<vw*0.2||r.height<vh*0.15) return 0;
-   var x0=Math.max(ox,r.left),y0=Math.max(oy,r.top),x1=Math.min(ox+vw,r.right),y1=Math.min(oy+vh,r.bottom);
-   if(x1<=x0||y1<=y0) return 0;
-   var seen=(x1-x0)*(y1-y0);
-   if(seen<0.95*r.width*r.height) return 0;
-   var cs=getComputedStyle(e);
-   if(cs.visibility==='hidden'||+cs.opacity<0.5) return 0;
-   return seen;
-  }
-  function where(kind,e){
-   window.__dfInPage=e; var r=e.getBoundingClientRect();
-   return [kind,(r.left-ox)/vw,(r.top-oy)/vh,r.width/vw,r.height/vh].join(',');
-  }
-  var best=null, area=0;
-  document.querySelectorAll('video').forEach(function(v){
-   if(v.paused||v.ended||v.readyState<2) return;
-   if(v.dataset.dfSkip&&v.dataset.dfSkip===v.currentSrc) return;
-   var a=inView(v); if(a>area){area=a;best=v;}
-  });
-  if(best) return where('video',best);
-  document.querySelectorAll('img').forEach(function(m){
-   if(!m.complete||m.naturalWidth<200||m.naturalHeight<150) return;
-   var a=inView(m); if(a>area){area=a;best=m;}
-  });
-  if(best) return where('img',best);
-  return '';
- }catch(e){return '';}
-})()
-"""
-
-    /** Where the photo in 3D now is, as INPAGE_FIND gives it; empty when it is gone. */
-    const val INPAGE_WHERE =
-        """
-(function(){
- try{
-  var e=window.__dfInPage; if(!e||!document.contains(e)) return '';
-  var vv=window.visualViewport, ox=vv?vv.offsetLeft:0, oy=vv?vv.offsetTop:0;
-  var vw=vv?vv.width:innerWidth, vh=vv?vv.height:innerHeight, r=e.getBoundingClientRect();
-  return ['img',(r.left-ox)/vw,(r.top-oy)/vh,r.width/vw,r.height/vh].join(',');
- }catch(e){return '';}
-})()
-"""
-
-    /** The video that was in 3D where it is: not again until it plays something else. */
-    const val INPAGE_SKIP =
-        "(function(){var v=window.__sb3dVideo;if(v)v.dataset.dfSkip=v.currentSrc||'x';return '';})()"
-
-    /** Ask for the fullscreen of the video INPAGE_FIND chose, by the same gesture as ARM_FULLSCREEN. */
-    const val USE_CHOSEN = "window.__dfUse=1;"
 
     const val PRIME_NEXT = "atvwebplayersdk-next-episode-button"
 
