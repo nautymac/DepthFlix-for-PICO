@@ -962,6 +962,20 @@ public class MainActivity extends HomeBase {
     private static final String KEY_YT_CAPTION_LANG  = "yt_caption_lang";
     private static final String KEY_YT_QUALITY       = "yt_quality";
 
+    /**
+     * 플레이어가 바로 여는 주소인가: 영상 파일, 스트림 목록(m3u8·mpd), 브라우저가 못 여는 방식.
+     * 아니면 웹 페이지다 (헤드셋에서는 브라우저로 연다).
+     */
+    static boolean isMediaLink(String u) {
+        String s = u.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!s.startsWith("http://") && !s.startsWith("https://") && s.contains("://")) return true;
+        String path = s.replaceFirst("^[a-z]+://", "");
+        int cut = path.indexOf('?');
+        if (cut >= 0) path = path.substring(0, cut);
+        return path.matches(".*\\.(mp4|m4v|mkv|webm|mov|avi|ts|m2ts|m3u8|mpd|flv|wmv)$")
+                || MediaLibrary.isVideoName(path) || MediaLibrary.isPhotoName(path);
+    }
+
     private void askUrl() {
         boolean want = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_YT_WANT_SUBTITLE, true);
         ask(getString(R.string.dlg_url_title), null,
@@ -972,6 +986,7 @@ public class MainActivity extends HomeBase {
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putBoolean(KEY_YT_WANT_SUBTITLE, wantSubtitle).apply();
                     if (YouTube.isYoutubeUrl(u)) openYoutube(u, wantSubtitle);
+                    else if (view != null && !isMediaLink(u)) view.openPage(u);   // 인스타그램 같은 사이트: 브라우저에서 "3D로 보기"
                     else open(Uri.parse(u), u);
                 });
     }

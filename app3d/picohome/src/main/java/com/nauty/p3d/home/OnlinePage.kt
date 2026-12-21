@@ -120,6 +120,32 @@ internal fun OnlinePage(home: HomeUi) {
             Entry(R.drawable.home_link, R.string.home_link, stringResource(R.string.home_link_about)) {
                 home.host?.onPlayLink()
             }
+            // What was kept with the star in the browser's bar, newest first.
+            val favorites = home.web.favorites
+            LaunchedEffect(Unit) { favorites.load() }
+            if (favorites.all.isNotEmpty()) {
+                SectionTitle(R.string.home_favorites)
+                favorites.all.forEach { favorite ->
+                    ListItem(
+                        modifier = Modifier.fillMaxWidth().clickable { home.openPage(favorite.address) },
+                        leadingContent = {
+                            Icon(
+                                painterResource(R.drawable.home_star_on),
+                                contentDescription = null,
+                                tint = PicoTheme.colorScheme.labelPrimary,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        },
+                        headlineContent = { Text(favorite.name, maxLines = 1) },
+                        supportingContent = { Text(favorite.address, maxLines = 1) },
+                        trailingContent = {
+                            SmallIcon(R.drawable.home_close, stringResource(R.string.home_favorite_remove)) {
+                                favorites.remove(favorite)
+                            }
+                        },
+                    )
+                }
+            }
         }
     }
 }
@@ -242,6 +268,14 @@ private fun WebBar(web: WebPlayer) {
                 web.goForward()
             }
             SmallIcon(R.drawable.home_reload, stringResource(R.string.web_reload)) { web.reload() }
+            val kept = web.favorites.has(web.url)
+            SmallIcon(
+                if (kept) R.drawable.home_star_on else R.drawable.home_star,
+                stringResource(if (kept) R.string.home_favorite_remove else R.string.home_favorite_add),
+                web.url.isNotEmpty(),
+            ) {
+                web.favorites.toggle(web.url)
+            }
             SearchField(
                 value = address,
                 onValueChange = { address = it },

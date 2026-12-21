@@ -60,6 +60,9 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
     var url by mutableStateOf("")
         private set
 
+    /** Pages kept with the star, shown on the Online page. */
+    val favorites = WebFavorites { prefs }
+
     /** 0 to 1 while a page loads, 1 when there is nothing to wait for. */
     var progress by mutableFloatStateOf(1f)
         private set

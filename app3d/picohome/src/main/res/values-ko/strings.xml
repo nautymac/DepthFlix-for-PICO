@@ -18,9 +18,9 @@
     <string name="home_sites">3D로 보기</string>
     <string name="home_site_youtube">영상과 3D 영상</string>
     <string name="home_site_prime">영화와 시리즈</string>
-    <string name="home_direct">브라우저 없이</string>
-    <string name="home_link">링크로 재생</string>
-    <string name="home_link_about">유튜브나 영상 주소를 넣고 화질을 골라 재생합니다</string>
+    <string name="home_direct">링크</string>
+    <string name="home_link">링크 열기</string>
+    <string name="home_link_about">인스타그램 같은 사이트 주소는 브라우저에서 열어 3D로 보고, 영상 파일·유튜브 주소는 바로 재생합니다</string>
     <string name="home_drive">USB 드라이브</string>
     <string name="home_drive_about">폴더를 둘러봅니다</string>
     <string name="home_drive_none">꽂힌 드라이브가 없습니다</string>
@@ -67,4 +67,7 @@
     <string name="web_captions">자막 표시</string>
     <string name="web_loading">불러오는 중…</string>
     <string name="web_nothing_to_pick">이 영상에는 고를 것이 없습니다.</string>
+    <string name="home_favorites">즐겨찾기</string>
+    <string name="home_favorite_add">즐겨찾기에 넣기</string>
+    <string name="home_favorite_remove">즐겨찾기에서 빼기</string>
 </resources>

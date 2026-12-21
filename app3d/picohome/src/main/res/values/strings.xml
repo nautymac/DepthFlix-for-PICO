@@ -18,9 +18,9 @@
     <string name="home_sites">Watch in 3D</string>
     <string name="home_site_youtube">Videos and 3D videos</string>
     <string name="home_site_prime">Films and series</string>
-    <string name="home_direct">Without the browser</string>
-    <string name="home_link">Play a link</string>
-    <string name="home_link_about">A YouTube or video address, with its quality to choose</string>
+    <string name="home_direct">Links</string>
+    <string name="home_link">Open a link</string>
+    <string name="home_link_about">A site such as Instagram opens in the browser to watch in 3D; a video file or YouTube address plays at once</string>
     <string name="home_drive">USB drive</string>
     <string name="home_drive_about">Look through its folders</string>
     <string name="home_drive_none">None is plugged in</string>
@@ -67,4 +67,7 @@
     <string name="web_captions">Show subtitles</string>
     <string name="web_loading">Loading…</string>
     <string name="web_nothing_to_pick">This video offers no choice here.</string>
+    <string name="home_favorites">Favorites</string>
+    <string name="home_favorite_add">Add to favorites</string>
+    <string name="home_favorite_remove">Remove from favorites</string>
 </resources>
