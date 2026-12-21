@@ -169,6 +169,16 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
     fun toggleMobile() {
         mobile = !mobile
         page?.setMobile(mobile)
+        favorites.seenAs(url, mobile)
+    }
+
+    /** A kept page: as the phone's or the computer's page, the way it was kept. */
+    fun open(input: String, asPhone: Boolean) {
+        if (mobile != asPhone) {
+            mobile = asPhone
+            page?.setMobile(asPhone)
+        }
+        open(input)
     }
 
     /** Another tab, or nobody is looking: the page is not to go on playing. */
