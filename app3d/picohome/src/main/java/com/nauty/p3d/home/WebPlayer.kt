@@ -575,16 +575,20 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
             listOf(R.string.web_depth_subtle, R.string.web_depth_moderate, R.string.web_depth_strong)
 
         /**
-         * YouTube is worth signing in to, and Google refuses that to a WebView. Everything else goes
-         * to the WebView: it is there already, and Prime Video is known to play in it.
+         * Gecko for every site but those whose video is locked (Prime Video and the Amazon sign-in it
+         * leads to, Netflix): only the WebView has the headset's Widevine. Gecko is the newer engine,
+         * Google lets one sign in there, and the headset's keyboard comes up for it (GeckoEngine.PageView);
+         * in the WebView a site such as Instagram showed nothing after signing in, and its boxes took
+         * no typing on the headset.
          */
         internal fun wantsGecko(address: String): Boolean {
             val host =
                 address.substringAfter("://", "").substringBefore('/').substringBefore('?').substringBefore(':').lowercase()
-            return GECKO_HOSTS.any { host == it || host.endsWith(".$it") }
+            val labels = host.split('.')
+            return "amazon" !in labels && WEBVIEW_HOSTS.none { host == it || host.endsWith(".$it") }
         }
 
-        private val GECKO_HOSTS = listOf("youtube.com", "youtu.be", "accounts.google.com", "localhost")
+        private val WEBVIEW_HOSTS = listOf("primevideo.com", "netflix.com")
 
         internal fun addressOf(text: String): String =
             when {

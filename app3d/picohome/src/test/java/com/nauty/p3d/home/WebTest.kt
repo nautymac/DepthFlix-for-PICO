@@ -16,10 +16,13 @@ class WebTest {
     }
 
     @Test
-    fun onlyYouTubeAndItsSignInGoToGecko() {
-        for (a in listOf("https://www.youtube.com/watch?v=1", "https://youtu.be/1", "https://m.youtube.com", "https://accounts.google.com/x"))
+    fun onlyLockedVideoGoesToTheWebView() {
+        for (a in listOf("https://www.youtube.com/watch?v=1", "https://youtu.be/1", "https://m.youtube.com",
+                "https://accounts.google.com/x", "https://www.instagram.com/", "https://www.google.com/search?q=primevideo.com",
+                "https://x.com/?u=netflix.com"))
             assertTrue(a, WebPlayer.wantsGecko(a))
-        for (a in listOf("https://www.primevideo.com/", "https://www.google.com/search?q=youtube.com", "https://notyoutube.com/", "https://x.com/?u=youtube.com", "https://www.netflix.com/browse"))
+        for (a in listOf("https://www.primevideo.com/", "https://www.amazon.co.jp/ap/signin", "https://na.account.amazon.com/",
+                "https://www.netflix.com/browse"))
             assertTrue(a, !WebPlayer.wantsGecko(a))
     }
 
