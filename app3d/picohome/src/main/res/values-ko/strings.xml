@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ott_title">설치된 스트리밍 앱 열기</string>
+    <string name="ott_bounds">TV 앱에 3840×2160 창 요청</string>
+    <string name="ott_detail">창 크기는 PICO가, 화질은 각 앱이 결정합니다. 넷플릭스 TV 앱이 없으면 모바일 앱을 엽니다.</string>
+    <string name="ott_missing">%1$s 앱을 찾을 수 없습니다.</string>
+    <string name="ott_mobile">%1$s 모바일 앱을 열었습니다.</string>
+    <string name="ott_blocked">%1$s 앱을 열 수 없습니다. 창 크기 요청을 끄고 다시 시도해 보세요.</string>
     <string name="home_videos">영상</string>
     <string name="home_photos">사진</string>
     <string name="home_online">온라인</string>

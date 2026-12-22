@@ -63,7 +63,7 @@ android {
             dimension "device"
             // -Ptrial: 쓰고 있는 앱 옆에 따로 깔리는 시험판
             applicationIdSuffix project.hasProperty('trial') ? ".pico.trial" : ".pico"
-            manifestPlaceholders = [appLabel: project.hasProperty('trial') ? "DepthFlix 시험판" : "@string/app_name",
+            manifestPlaceholders = [appLabel: project.hasProperty('trial') ? "DepthFlix Test" : "@string/app_name",
                                     // x86_64 로는 Spatial SDK 가 켜지지 않는다. 엔진 시험 화면만 쓴다.
                                     appClass: project.hasProperty('emu') ? "android.app.Application" : "com.nauty.p3d.PicoApplication"]
             minSdk 35             // Spatial SDK 가 PICO OS 6 을 요구한다

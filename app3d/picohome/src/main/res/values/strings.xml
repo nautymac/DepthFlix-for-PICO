@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ott_title">Open installed streaming apps</string>
+    <string name="ott_bounds">Request a 3840×2160 window for TV apps</string>
+    <string name="ott_detail">PICO sets the window size. Each app selects video quality. Netflix opens its mobile app if the TV app is unavailable.</string>
+    <string name="ott_missing">Could not find the %1$s app.</string>
+    <string name="ott_mobile">Opened the %1$s mobile app.</string>
+    <string name="ott_blocked">Could not open %1$s. Try turning off the window size request.</string>
     <string name="home_videos">Videos</string>
     <string name="home_photos">Photos</string>
     <string name="home_online">Online</string>

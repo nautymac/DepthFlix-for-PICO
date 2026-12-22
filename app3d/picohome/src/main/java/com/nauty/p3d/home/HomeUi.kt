@@ -56,6 +56,12 @@ class HomeField(
  * through [Host] what the viewer picks.
  */
 class HomeUi internal constructor(private val activity: HomeActivity) {
+    internal val tvTrial = activity.packageName == "com.nauty.p3d.pico.trial"
+
+    internal fun launchService(service: TvService, requestUhdWindow: Boolean) {
+        val result = service.launch(activity, requestUhdWindow)
+        if (result != null) say(activity.getString(result, service.title))
+    }
     interface Host {
         fun onTab(tab: HomeTab)
 

@@ -126,7 +126,10 @@ public class MainActivity extends HomeBase {
         if (view != null) restorePlace();
         else buildTabletUi();
 
-        if (!hasStoragePermission()) {
+        // The PICO trial opens the online tab without asking for local media.
+        if (view != null && "com.nauty.p3d.pico.trial".equals(getPackageName())) {
+            new HeadsetListener().onTab(HomeView.Tab.ONLINE);
+        } else if (!hasStoragePermission()) {
             requestPermissions(storagePermissions(), REQ_PERM);
         } else {
             reload();
@@ -296,6 +299,11 @@ public class MainActivity extends HomeBase {
         tab = k == MediaLibrary.Kind.IMAGE ? HomeView.Tab.PHOTOS : HomeView.Tab.VIDEOS;
         openFolder = null;
         savePlace();
+        if ("com.nauty.p3d.pico.trial".equals(getPackageName()) && !hasStoragePermission()) {
+            updateHeadsetBar();
+            requestPermissions(storagePermissions(), REQ_PERM);
+            return;
+        }
         reload();
     }
 

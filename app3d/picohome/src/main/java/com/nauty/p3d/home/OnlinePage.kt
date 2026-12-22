@@ -101,6 +101,7 @@ internal fun OnlinePage(home: HomeUi) {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(BODY),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (home.tvTrial) ServiceShortcuts(home)
             SectionTitle(R.string.home_sites)
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 SITES.forEach { site ->
@@ -198,6 +199,35 @@ internal fun StoragePage(home: HomeUi) {
                 home.host?.onMediaServers()
             }
         }
+    }
+}
+
+@Composable
+private fun ServiceShortcuts(home: HomeUi) {
+    var requestBounds by remember { mutableStateOf(false) }
+    SectionTitle(R.string.ott_title)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        TvService.entries.forEach { service ->
+            Button(
+                modifier = Modifier.weight(1f),
+                onClick = { home.launchService(service, requestBounds) },
+                size = ButtonDefaults.Regular,
+            ) { Text(service.title) }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(CARD).background(PicoTheme.colorScheme.labelSecondary.copy(alpha = .1f))
+            .padding(horizontal = 22.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.ott_bounds), style = PicoTheme.typography.titleSmall,
+                color = PicoTheme.colorScheme.labelPrimary)
+            Text(stringResource(R.string.ott_detail), style = PicoTheme.typography.bodyLarge,
+                color = PicoTheme.colorScheme.labelSecondary)
+        }
+        Switch(checked = requestBounds, onCheckedChange = { requestBounds = it })
     }
 }
 
