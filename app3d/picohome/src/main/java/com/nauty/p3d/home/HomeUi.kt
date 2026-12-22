@@ -1,5 +1,6 @@
 package com.nauty.p3d.home
 
+import kotlinx.coroutines.launch
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.util.LruCache
@@ -58,9 +59,16 @@ class HomeField(
 class HomeUi internal constructor(private val activity: HomeActivity) {
     internal val tvTrial = activity.packageName == "com.nauty.p3d.pico.trial"
 
-    internal fun launchService(service: TvService, requestUhdWindow: Boolean) {
-        val result = service.launch(activity, requestUhdWindow)
-        if (result != null) say(activity.getString(result, service.title))
+    /** Starts Kodi and takes it to [service]'s add-on; says how far that got. */
+    internal fun openInKodi(service: Kodi.Service, scope: kotlinx.coroutines.CoroutineScope) {
+        if (!Kodi.start(activity)) {
+            say(activity.getString(R.string.kodi_missing))
+            return
+        }
+        scope.launch {
+            val shown = Kodi.goTo(service)
+            say(activity.getString(if (shown) R.string.kodi_opened else R.string.kodi_not_moved, service.title))
+        }
     }
     interface Host {
         fun onTab(tab: HomeTab)

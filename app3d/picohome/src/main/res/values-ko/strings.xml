@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ott_title">설치된 스트리밍 앱 열기</string>
-    <string name="ott_bounds">TV 앱에 3840×2160 창 요청</string>
-    <string name="ott_detail">창 크기는 PICO가, 화질은 각 앱이 결정합니다. 넷플릭스 TV 앱이 없으면 모바일 앱을 엽니다.</string>
-    <string name="ott_missing">%1$s 앱을 찾을 수 없습니다.</string>
-    <string name="ott_mobile">%1$s 모바일 앱을 열었습니다.</string>
-    <string name="ott_blocked">%1$s 앱을 열 수 없습니다. 창 크기 요청을 끄고 다시 시도해 보세요.</string>
+    <string name="kodi_title">Kodi로 4K 보기</string>
+    <string name="kodi_about">디즈니+와 프라임 비디오는 Kodi에서 4K로 재생됩니다. 크게 보려면 PICO 창 메뉴의 Cinematic View를 쓰세요. 이 화면에는 아직 3D 변환이 되지 않습니다.</string>
+    <string name="kodi_missing">Kodi가 설치돼 있지 않습니다.</string>
+    <string name="kodi_opened">%1$s 화면을 Kodi에서 열었습니다.</string>
+    <string name="kodi_not_moved">Kodi는 열었지만 %1$s 화면으로 가지 못했습니다. Kodi에서 직접 고르세요.</string>
+    <string name="kodi_off">Kodi 꺼짐 또는 응답 없음</string>
+    <string name="kodi_idle">Kodi 켜짐 · 재생 안 함</string>
+    <string name="kodi_playing_unknown">Kodi 재생 중 · 화질 정보 없음</string>
+    <string name="kodi_playing">Kodi 보고 %1$s (%2$s) · %3$s</string>
     <string name="home_videos">영상</string>
     <string name="home_photos">사진</string>
     <string name="home_online">온라인</string>

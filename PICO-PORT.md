@@ -180,7 +180,7 @@ SMB·DLNA·USB, 자막, 화면 창을 재생 중에 닫았을 때.
 **GeckoView** 로 열고, 나머지(Prime Video 포함)는 전처럼 WebView 로 연다. `WebEngine.kt` 가 둘의 공통 모양,
 `GeckoEngine.kt` 가 Gecko 쪽이다. 어느 주소가 어디로 가는지는 `WebPlayer.wantsGecko`.
 
-- 2026-12-18 부터 두 엔진이 든 이 판이 정식 DepthFlix(`com.nauty.p3d.pico`)다. `-Ptrial` 을 붙이면 쓰던 앱 옆에 따로 깔리는 "DepthFlix 시험판"(`com.nauty.p3d.pico.trial`)이 된다. APK 는 약 170MB (libxul).
+- 2026-12-18 부터 두 엔진이 든 이 판이 정식 DepthFlix(`com.nauty.p3d.pico`)다. `-Ptrial` 을 붙이면 쓰던 앱 옆에 따로 깔리는 "DepthFlix Test"(`com.nauty.p3d.pico.trial`, 2026-12-22 이름 바꿈)이 된다. APK 는 약 170MB (libxul).
 - GeckoView 는 `@aar` 로 엔진만 받는다. 딸려 오는 Kotlin 2.4 / media3 1.11 은 Spatial SDK, 재생기와 맞지 않는다.
 - 3D 화면: 전체 화면이 되면 세션을 GeckoView 에서 떼어 화면의 Surface 에 바로 그리게 한다 (`acquireDisplay`). 떼는 동안
   `setKeepActive(true)` 를 걸지 않으면 페이지가 "안 보임"이 되어 전체 화면을 푼다.
@@ -255,3 +255,14 @@ SMB·DLNA·USB, 자막, 화면 창을 재생 중에 닫았을 때.
 - 선택 규칙은 `node tools/test-page-media.mjs`로 확인한다. PICO 에뮬레이터에서는 WebView와 VP9 WebM으로
   위치와 전환만 확인할 수 있다. 실제 변환은 헤드셋에서 `Auto 3D first frame`, `converter delivered its first pair`,
   강도별 `converter accepted frame` 로그와 두 눈의 영상을 확인한다.
+
+## DepthFlix Test: Kodi 로 4K 보기 (2026-12-22)
+
+`-Ptrial` 판(`com.nauty.p3d.pico.trial`, "DepthFlix Test")에만 있다. 정식 DepthFlix 는 그대로다.
+
+- 왜: 같은 헤드셋에서 디즈니+·일본 프라임 비디오의 PICO 용 TV 앱은 최대 1440p·720p 였고, Kodi(Android ARM64 21.3)와 애드온(SlyGuy Disney+ `slyguy.disney.plus`, Sandmann79 Amazon VOD `plugin.video.amazon-test`)은 본편을 3840×2160 으로 재생했다(2026-12-22 실측).
+- 무엇: 온라인 탭 맨 위 "Kodi로 4K 보기" — 디즈니+·프라임 비디오 버튼과 "Kodi 보고 3840×2160 (4K) · HEVC" 같은 상태 한 줄.
+  버튼은 Kodi 를 켜고 Kodi 의 JSON-RPC(`127.0.0.1:9090`, Kodi 기본값 "이 시스템의 앱에서 원격 제어 허용")로 `GUI.ActivateWindow(videos, plugin://<애드온>/)` 를 보낸다. Kodi 를 켜기만 하면 마지막 화면이 나오므로, `Container.FolderPath` 가 그 애드온일 때만 "열었습니다"라고 한다.
+  상태는 3초마다 `Player.GetActivePlayers` 와 `Player.Process(videowidth/height)`(없으면 `currentvideostream`)를 읽는다. Kodi 가 보고한 값일 뿐 렌즈에 보이는 화질은 아니다.
+- 하지 않는 것: 로그인·재생은 Kodi 애드온이 한다. 웹 서버·다른 기기 제어는 켜지 않는다. 넷플릭스·TV 앱 버튼은 넣지 않았다(TV 앱은 4K 가 안 나왔고 넷플릭스는 DepthFlix 에서 뺐다).
+- 3D: Kodi 의 보호 영상을 우리 변환기에 넣을 길은 확인되지 않았다. PICO 의 "앱 창 실시간 3D 변환(베타)" 이 Kodi 창에서 켜지는지는 미확인. 크게 보기는 PICO 창 메뉴의 Cinematic View.

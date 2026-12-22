@@ -29,6 +29,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -101,7 +105,7 @@ internal fun OnlinePage(home: HomeUi) {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(BODY),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (home.tvTrial) ServiceShortcuts(home)
+            if (home.tvTrial) KodiShortcuts(home)
             SectionTitle(R.string.home_sites)
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 SITES.forEach { site ->
@@ -203,31 +207,47 @@ internal fun StoragePage(home: HomeUi) {
 }
 
 @Composable
-private fun ServiceShortcuts(home: HomeUi) {
-    var requestBounds by remember { mutableStateOf(false) }
-    SectionTitle(R.string.ott_title)
+private fun KodiShortcuts(home: HomeUi) {
+    val scope = rememberCoroutineScope()
+    var report by remember { mutableStateOf<Kodi.Report?>(null) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            report = withContext(Dispatchers.IO) { Kodi.report() }
+            delay(3_000)
+        }
+    }
+    SectionTitle(R.string.kodi_title)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        TvService.entries.forEach { service ->
+        Kodi.Service.entries.forEach { service ->
             Button(
                 modifier = Modifier.weight(1f),
-                onClick = { home.launchService(service, requestBounds) },
+                onClick = { home.openInKodi(service, scope) },
                 size = ButtonDefaults.Regular,
             ) { Text(service.title) }
         }
     }
-    Row(
+    val now = report
+    val status =
+        when {
+            now == null -> stringResource(R.string.kodi_off)
+            !now.playing -> stringResource(R.string.kodi_idle)
+            now.width == 0 || now.height == 0 -> stringResource(R.string.kodi_playing_unknown)
+            else ->
+                stringResource(
+                    R.string.kodi_playing,
+                    "${now.width}×${now.height}",
+                    Kodi.quality(now.width, now.height),
+                    now.codec.uppercase(),
+                ).trimEnd(' ', '·')
+        }
+    Column(
         Modifier.fillMaxWidth().clip(CARD).background(PicoTheme.colorScheme.labelSecondary.copy(alpha = .1f))
             .padding(horizontal = 22.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.ott_bounds), style = PicoTheme.typography.titleSmall,
-                color = PicoTheme.colorScheme.labelPrimary)
-            Text(stringResource(R.string.ott_detail), style = PicoTheme.typography.bodyLarge,
-                color = PicoTheme.colorScheme.labelSecondary)
-        }
-        Switch(checked = requestBounds, onCheckedChange = { requestBounds = it })
+        Text(status, style = PicoTheme.typography.titleSmall, color = PicoTheme.colorScheme.labelPrimary)
+        Text(stringResource(R.string.kodi_about), style = PicoTheme.typography.bodyLarge,
+            color = PicoTheme.colorScheme.labelSecondary)
     }
 }
 

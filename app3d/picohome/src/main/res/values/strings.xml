@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ott_title">Open installed streaming apps</string>
-    <string name="ott_bounds">Request a 3840×2160 window for TV apps</string>
-    <string name="ott_detail">PICO sets the window size. Each app selects video quality. Netflix opens its mobile app if the TV app is unavailable.</string>
-    <string name="ott_missing">Could not find the %1$s app.</string>
-    <string name="ott_mobile">Opened the %1$s mobile app.</string>
-    <string name="ott_blocked">Could not open %1$s. Try turning off the window size request.</string>
+    <string name="kodi_title">Watch in 4K with Kodi</string>
+    <string name="kodi_about">Disney+ and Prime Video play in 4K in Kodi. For a larger view, use Cinematic View in the PICO window menu. 3D conversion does not work on this view yet.</string>
+    <string name="kodi_missing">Kodi is not installed.</string>
+    <string name="kodi_opened">Opened %1$s in Kodi.</string>
+    <string name="kodi_not_moved">Kodi opened but did not go to %1$s. Choose it in Kodi.</string>
+    <string name="kodi_off">Kodi is off or not answering</string>
+    <string name="kodi_idle">Kodi is on · nothing playing</string>
+    <string name="kodi_playing_unknown">Kodi is playing · no quality reported</string>
+    <string name="kodi_playing">Kodi reports %1$s (%2$s) · %3$s</string>
     <string name="home_videos">Videos</string>
     <string name="home_photos">Photos</string>
     <string name="home_online">Online</string>
