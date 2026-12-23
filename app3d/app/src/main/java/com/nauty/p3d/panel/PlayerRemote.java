@@ -51,6 +51,9 @@ public interface PlayerRemote {
     void setSourceFormat(SourceFormat f);
     void redetectSource();
 
+    /** HDR 영상인가. */
+    boolean isHdr();
+
     boolean isThreeD();
     void setThreeD(boolean on);
     boolean isSwapped();

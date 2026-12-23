@@ -36,6 +36,7 @@ import androidx.media3.exoplayer.source.MergingMediaSource;
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer;
 import androidx.media3.exoplayer.video.VideoRendererEventListener;
 
+import com.nauty.p3d.gl.Hdr;
 import com.nauty.p3d.net.NetDataSourceFactory;
 
 import java.util.ArrayList;
@@ -120,8 +121,11 @@ public class ExoEngine implements VideoEngine {
                                     + (g.isTrackSelected(i) ? " [선택됨]" : ""));
                             if (g.isTrackSelected(i) && listener != null) {
                                 int mode = shaderHdrMode(f.colorInfo);
-                                if (mode != 0) Log.i(TAG, "HDR 영상 → 셰이더 톤매핑 (mode " + mode + ")");
-                                listener.onVideoHdr(mode);
+                                float peak = Hdr.peakNit(f.colorInfo == null || mode == Hdr.HLG
+                                        ? null : f.colorInfo.hdrStaticInfo);
+                                if (mode != 0) Log.i(TAG, "HDR 영상 → 셰이더 톤매핑 (mode " + mode
+                                        + ", 가장 밝은 곳 " + (int) peak + " nit)");
+                                listener.onVideoHdr(mode, peak);
                             }
                         }
                         continue;

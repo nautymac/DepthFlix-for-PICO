@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.microedition.khronos.egl.EGL10;
 import javax.microedition.khronos.egl.EGLConfig;
+import javax.microedition.khronos.egl.EGLContext;
 import javax.microedition.khronos.egl.EGLDisplay;
 import javax.microedition.khronos.egl.EGLSurface;
 import javax.microedition.khronos.opengles.GL10;
@@ -133,6 +134,7 @@ public class Stereo3DView extends GLSurfaceView {
         this.windowless = windowless;
         setEGLContextClientVersion(2);
         if (windowless) {
+            setEGLContextFactory(new Gles3IfPossible());
             // 기본 선택기는 창에 쓸 수 있는 구성만 본다. 여기서는 pbuffer 로도 쓸 수 있어야 한다
             // (외부 타깃은 같은 구성으로 창 서피스를 만든다 — ExternalGlTarget).
             setEGLConfigChooser((egl, display) -> {
@@ -166,6 +168,45 @@ public class Stereo3DView extends GLSurfaceView {
     }
 
     private final boolean windowless;
+
+    /** HDR 로 내보낼 수 있는 컨텍스트인가. 한 번 실패하면 false 로 내려온다. */
+    private volatile boolean hdrCapable = false;
+
+    /** GLES 3 컨텍스트. HDR 을 그릴 부동소수 텍스처가 거기서만 확실하다. 안 되면 지금까지처럼 2 로. */
+    private final class Gles3IfPossible implements EGLContextFactory {
+        @Override public EGLContext createContext(EGL10 egl, EGLDisplay display, EGLConfig config) {
+            for (int version = 3; version >= 2; version--) {
+                EGLContext made = egl.eglCreateContext(display, config, EGL10.EGL_NO_CONTEXT,
+                        new int[]{0x3098 /* EGL_CONTEXT_CLIENT_VERSION */, version, EGL10.EGL_NONE});
+                if (made != null && made != EGL10.EGL_NO_CONTEXT) {
+                    hdrCapable = version == 3;
+                    return made;
+                }
+            }
+            return EGL10.EGL_NO_CONTEXT;
+        }
+
+        @Override public void destroyContext(EGL10 egl, EGLDisplay display, EGLContext context) {
+            egl.eglDestroyContext(display, context);
+        }
+    }
+
+    /** 외부 타깃이 HDR 을 어떻게 받는가 ({@link Hdr} 의 OUT_*). 기본은 SDR 로 낮춰 보낸다. */
+    private volatile int hdrOutput = Hdr.OUT_SDR;
+    private volatile float hdrPeakNit = Hdr.USUAL_PEAK_NIT;
+
+    public void setHdrOutput(int out) {
+        if (hdrOutput == out) return;
+        hdrOutput = out;
+        contentChanged();
+    }
+
+    /** 지금 실제로 나가는 방식. HDR 영상이 아니거나 이 기기가 못 하면 SDR 이다. */
+    private int hdrOut() {
+        return hdrMode != Hdr.NONE && hdrCapable && extTarget != null ? hdrOutput : Hdr.OUT_SDR;
+    }
+
+    public boolean isHdrVideo() { return hdrMode != Hdr.NONE; }
 
     @Override
     public void surfaceDestroyed(android.view.SurfaceHolder holder) {
@@ -216,6 +257,8 @@ public class Stereo3DView extends GLSurfaceView {
     public void setBottomCut(float c)           { bottomCut = c;    contentChanged(); }
     /** Android 13 미만에서 HDR 영상일 때만 0 이 아니다 (ExoEngine.shaderHdrMode 참고). */
     public void setHdrMode(int m)               { hdrMode = m;      contentChanged(); }
+    /** @param peakNit 영상에서 가장 밝은 곳. HDR 로 내보낼 때 화면에 맞춰 눌러 담는 기준이다 */
+    public void setHdrMode(int m, float peakNit) { hdrPeakNit = peakNit; setHdrMode(m); }
 
     /**
      * 수렴 보정 (화면 시차 픽셀). 0 이면 소스 그대로.
@@ -366,6 +409,8 @@ public class Stereo3DView extends GLSurfaceView {
         /** SBS 를 남의 서피스로 내보낼 때 쓰는 두 번째 EGL 서피스 (Lume Pad 2). */
         private ExternalGlTarget external;
         private Fbo fbo;
+        /** 이번 그림을 내보내는 방식. 그리는 중에 설정이 바뀌어도 한 장은 한 방식으로 끝낸다. */
+        private int drawingHdr = Hdr.OUT_SDR;
         private int surfW, surfH;
 
         /**
@@ -458,11 +503,21 @@ public class Stereo3DView extends GLSurfaceView {
                 // 외부 타깃이 없어 FBO 가 1x1 로 잡힌 뒤 다시 만들어지지 않는다
                 // (뷰 크기가 안 변하니 onSurfaceChanged 가 다시 오지 않는다).
                 // 그러면 1x1 을 화면 전체로 늘려 뿌리게 된다.
-                boolean resized = (fbo == null || fbo.width != extW || fbo.height != extH);
+                int hdr = hdrOut();
+                boolean resized = (fbo == null || fbo.width != extW || fbo.height != extH
+                        || fbo.floats != (hdr != Hdr.OUT_SDR));
                 if (resized) {
                     if (fbo != null) fbo.release();
-                    fbo = new Fbo(extW, extH);
-                    GlUtil.logi("FBO 를 외부 타깃 크기로 재생성 " + extW + "x" + extH);
+                    try {
+                        fbo = new Fbo(extW, extH, hdr != Hdr.OUT_SDR);
+                    } catch (RuntimeException e) {
+                        if (hdr == Hdr.OUT_SDR) throw e;
+                        noHdr("부동소수 FBO: " + e.getMessage());
+                        hdr = Hdr.OUT_SDR;
+                        fbo = new Fbo(extW, extH);
+                    }
+                    GlUtil.logi("FBO 를 외부 타깃 크기로 재생성 " + extW + "x" + extH
+                            + (fbo.floats ? " (HDR)" : ""));
                 }
                 // 새 그림이 있을 때만 내보낸다.
                 //
@@ -474,8 +529,9 @@ public class Stereo3DView extends GLSurfaceView {
                 stateDirty = false;
                 if (fresh) {
                     // 외부(CNSDK 또는 Leia 엔진)로 넘긴다. 인터레이스는 저쪽이 한다.
+                    drawingHdr = hdr;
                     renderSbsToFbo();
-                    drawToExternal();
+                    if (!drawToExternal(hdr)) { stateDirty = true; requestRender(); }
                 }
             } else if (out == Output.TWO_D) {
                 drawMono();
@@ -503,23 +559,28 @@ public class Stereo3DView extends GLSurfaceView {
             if (external != null) { external.release(); external = null; }
         }
 
-        /** FBO 에 만들어 둔 SBS 를 외부 서피스(CNSDK)로 내보낸다. */
-        private void drawToExternal() {
+        /** FBO 에 만들어 둔 SBS 를 외부 서피스(CNSDK)로 내보낸다. false 면 다시 그려 달라는 뜻이다. */
+        private boolean drawToExternal(int hdr) {
             Surface s = extTarget;
-            if (s == null) return;
+            if (s == null) return true;
 
-            if (external != null && !external.isFor(s)) {
+            if (external != null && (!external.isFor(s) || external.out != hdr)) {
                 external.release();
                 external = null;
             }
             if (external == null) {
-                external = ExternalGlTarget.create(s, extW, extH);
-                if (external == null) { extTarget = null; return; }   // 한 번 실패하면 포기
+                external = ExternalGlTarget.create(s, extW, extH, hdr, hdrMode);
+                if (external == null) {
+                    if (hdr != Hdr.OUT_SDR) { noHdr("창 서피스"); return false; }
+                    extTarget = null;                                 // 한 번 실패하면 포기
+                    return true;
+                }
             }
 
             if (!external.makeCurrent()) {
                 GlUtil.logi("외부 타깃 makeCurrent 실패");
-                return;
+                if (hdr != Hdr.OUT_SDR) { releaseExternal(); noHdr("makeCurrent"); return false; }
+                return true;
             }
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
             GLES20.glViewport(0, 0, external.width, external.height);
@@ -527,6 +588,13 @@ public class Stereo3DView extends GLSurfaceView {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
             blit.draw(fbo.texture(), 0f, 0f, 1f, 1f);
             external.swapAndRestore();
+            return true;
+        }
+
+        /** 이 기기는 HDR 로 내보내지 못한다. 다음 그림부터 지금까지처럼 SDR 로 낮춰 보낸다. */
+        private void noHdr(String why) {
+            hdrCapable = false;
+            GlUtil.logi("HDR 로 내보낼 수 없다 (" + why + ") — SDR 로 낮춰 보낸다");
         }
 
         /**
@@ -600,7 +668,14 @@ public class Stereo3DView extends GLSurfaceView {
             int dxL = (halfW - dw) / 2;
             int dxR = halfW + dxL;
 
-            src.setHdrMode(hdrMode);
+            if (drawingHdr == Hdr.OUT_SIGNAL) {
+                src.setHdrMode(Hdr.NONE);                // 신호를 건드리지 않는다
+                subs.setLook(1f, Hdr.subtitleWhite(hdrMode));
+            } else {
+                boolean linear = drawingHdr == Hdr.OUT_LINEAR;
+                src.setHdrMode(hdrMode, linear, hdrPeakNit);
+                subs.setLook(linear ? 2.2f : 1f, 1f);
+            }
             float shearTop   = 0f;
             float shearSlope = 0f;
             // 단일 뷰로 내보낼 때는 시어를 걸지 않는다 — 시차는 받는 쪽이 만든다.

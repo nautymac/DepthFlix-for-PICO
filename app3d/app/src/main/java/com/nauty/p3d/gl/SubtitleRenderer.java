@@ -25,13 +25,18 @@ public class SubtitleRenderer {
             "precision mediump float;\n" +
             "varying vec2 vTex;\n" +
             "uniform sampler2D sTex;\n" +
-            "void main(){ gl_FragColor = texture2D(sTex, vTex); }\n";
+            "uniform vec2 uLook;\n" +       // 감마, 흰색의 값 (setLook)
+            "void main(){\n" +
+            "  vec4 c = texture2D(sTex, vTex);\n" +
+            "  if (uLook.x != 1.0) c.rgb = pow(c.rgb, vec3(uLook.x));\n" +
+            "  gl_FragColor = vec4(c.rgb * uLook.y, c.a);\n" +
+            "}\n";
 
     private static final float[] POS = {-1f, -1f, 0f,  1f, -1f, 0f,  -1f, 1f, 0f,  1f, 1f, 0f};
     // 비트맵은 위가 0 이므로 v 를 뒤집어 준다.
     private static final float[] UV  = { 0f, 1f,       1f, 1f,        0f, 0f,      1f, 0f};
 
-    private final int program, aPosition, aTexCoord, sTex;
+    private final int program, aPosition, aTexCoord, sTex, uLook;
     private final FloatBuffer posBuf, uvBuf;
 
     private int texId = 0;
@@ -42,9 +47,19 @@ public class SubtitleRenderer {
         aPosition = GLES20.glGetAttribLocation(program, "aPosition");
         aTexCoord = GLES20.glGetAttribLocation(program, "aTexCoord");
         sTex      = GLES20.glGetUniformLocation(program, "sTex");
+        uLook     = GLES20.glGetUniformLocation(program, "uLook");
         posBuf = GlUtil.floats(POS);
         uvBuf  = GlUtil.floats(UV);
     }
+
+    private float gamma = 1f, white = 1f;
+
+    /**
+     * 자막은 sRGB 로 그려져 있다. HDR 로 내보내는 그림 위에 얹을 때는 그 그림이 쓰는 값으로
+     * 바꿔야 한다: 선형이면 감마 2.2, PQ·HLG 신호면 흰색이 1.0 이 아니라 기준 흰색의 신호다
+     * (1.0 은 화면이 낼 수 있는 가장 밝은 빛이라 자막이 눈부시다).
+     */
+    public void setLook(float gamma, float white) { this.gamma = gamma; this.white = white; }
 
     /** GL 스레드에서 호출. 비트맵을 텍스처로 올린다. null 이면 자막을 지운다. */
     public void upload(Bitmap bmp) {
@@ -92,6 +107,7 @@ public class SubtitleRenderer {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId);
         GLES20.glUniform1i(sTex, 0);
+        GLES20.glUniform2f(uLook, gamma, white);
 
         posBuf.position(0);
         GLES20.glVertexAttribPointer(aPosition, 3, GLES20.GL_FLOAT, false, 12, posBuf);

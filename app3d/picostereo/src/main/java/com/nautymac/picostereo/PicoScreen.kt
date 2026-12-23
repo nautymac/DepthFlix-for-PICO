@@ -455,6 +455,9 @@ class PicoScreen internal constructor(
      */
     var keepsWindowShape = true
 
+    /** The frames are HDR (scRGB, PQ or HLG buffers), and the window is to be shown as such. */
+    var hdr by mutableStateOf(false)
+
     /** The picture is in the app's own window ([PicoHost]), not in a screen window. */
     var hosted = false
         internal set

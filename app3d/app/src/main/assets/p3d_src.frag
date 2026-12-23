@@ -20,6 +20,12 @@ uniform float uBottomCut;    // 하단 잘라내기 경계 (원본 0.990740741, 
 // 안 하면 빨강이 오렌지로 빠지고 전체가 뿌옇다 (RedMagic 에서 실측한 증상).
 uniform int uHdr;
 
+// 1 이면 SDR 로 낮추지 않고 선형 scRGB 로 낸다 (Hdr.OUT_LINEAR). 1.0 = 화면의 가장 밝은 흰색.
+uniform int uLinearOut;
+uniform float uScreenNit;    // 그 흰색의 밝기
+uniform float uPeakPq;       // 영상에서 가장 밝은 곳, PQ 신호로
+uniform float uScreenPq;     // 화면의 가장 밝은 흰색, 위의 것에 대한 비율
+
 const float PQ_M1 = 0.1593017578125;
 const float PQ_M2 = 78.84375;
 const float PQ_C1 = 0.8359375;
@@ -34,6 +40,30 @@ vec3 pqToLinear(vec3 n) {
     vec3 num = max(p - PQ_C1, vec3(0.0));
     vec3 den = PQ_C2 - PQ_C3 * p;
     return pow(max(num / den, vec3(1e-6)), vec3(1.0 / PQ_M1));
+}
+
+// 그 반대. y 1.0 = 10000 nit.
+float linearToPq(float y) {
+    float p = pow(max(y, 1e-6), PQ_M1);
+    return pow((PQ_C1 + PQ_C2 * p) / (1.0 + PQ_C3 * p), PQ_M2);
+}
+
+// 화면보다 밝은 영상을 화면에 눌러 담는다 (ITU-R BT.2390 의 EETF, 검정은 그대로).
+// 무릎 아래는 원래 밝기 그대로고 그 위만 휘어진다. 가장 밝은 채널로 재서 셋을 같은
+// 비율로 줄이므로 색조가 바뀌지 않는다. c 1.0 = 10000 nit.
+vec3 rollOff(vec3 c) {
+    if (uScreenPq >= 1.0) return c;
+    float m = max(max(c.r, c.g), c.b);
+    float e = min(linearToPq(m) / uPeakPq, 1.0);
+    float ks = 1.5 * uScreenPq - 0.5;
+    if (e <= ks) return c;
+    float t = (e - ks) / (1.0 - ks);
+    float t2 = t * t;
+    float t3 = t2 * t;
+    float p = (2.0 * t3 - 3.0 * t2 + 1.0) * ks
+            + (t3 - 2.0 * t2 + t) * (1.0 - ks)
+            + (3.0 * t2 - 2.0 * t3) * uScreenPq;
+    return c * (pqToLinear(vec3(p * uPeakPq)).r / m);
 }
 
 // HLG 역 OETF + OOTF(감마 1.2). 결과 1.0 = 1000 nit 기준 최대.
@@ -55,7 +85,11 @@ void main() {
     vec2 t = vTex;
     t.x += uShearTop - vTex.y * uShearSlope;
     vec4 c = texture2D(sTexture, t);
-    if (uHdr != 0) {
+    if (uHdr != 0 && uLinearOut != 0) {
+        vec3 lin = uHdr == 1 ? pqToLinear(c.rgb) : hlgToLinear(c.rgb) * 0.1;
+        // BT.709 밖의 색은 음수로 남는다 — scRGB 는 그것을 색으로 읽는다.
+        c.rgb = BT2020_TO_709 * rollOff(lin) * (10000.0 / uScreenNit);
+    } else if (uHdr != 0) {
         vec3 lin;
         if (uHdr == 1) lin = pqToLinear(c.rgb)  * (10000.0 / SDR_WHITE_NIT);
         else           lin = hlgToLinear(c.rgb) * (1000.0  / SDR_WHITE_NIT);

@@ -1578,6 +1578,8 @@ public class PlayerActivity extends PlayerBase
 
         @Override public void redetectSource() { redetect(); }
 
+        @Override public boolean isHdr() { return glView.isHdrVideo(); }
+
         @Override public boolean isThreeD() { return glView.getOutput() != Stereo3DView.Output.TWO_D; }
 
         @Override public void setThreeD(boolean on) {
@@ -2150,6 +2152,7 @@ public class PlayerActivity extends PlayerBase
         // 그 아래 3D 경로는 영상과 완전히 같다 (PhotoEngine 주석 참고).
         if (isPhoto) {
             engine = new com.nauty.p3d.engine.PhotoEngine();
+            glView.setHdrMode(0);       // 앞서 보던 HDR 영상의 것이 남아 있으면 사진이 물든다
             engine.open(this, pendingUri, videoSurface, videoSurfaceTexture, this);
             ui.removeCallbacks(ticker);
             ui.post(ticker);
@@ -2234,9 +2237,12 @@ public class PlayerActivity extends PlayerBase
     // --------------------------------------------------- VideoEngine.Listener
 
     @Override
-    public void onVideoHdr(final int mode) {
+    public void onVideoHdr(final int mode, final float peakNit) {
         ui.post(new Runnable() {
-            @Override public void run() { glView.setHdrMode(mode); }
+            @Override public void run() {
+                glView.setHdrMode(mode, peakNit);
+                panel.onPlayerChanged();
+            }
         });
     }
 

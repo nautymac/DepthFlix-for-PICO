@@ -14,6 +14,7 @@ import android.widget.Toast;
 
 import com.nauty.p3d.R;
 import com.nauty.p3d.SourceFormat;
+import com.nauty.p3d.gl.Hdr;
 import com.nauty.p3d.gl.Stereo3DView;
 import com.nautymac.picostereo.PicoButton;
 import com.nautymac.picostereo.PicoIcons;
@@ -86,6 +87,10 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
     private int converterDepth = PicoScreen.DEPTH_MODERATE;
     private static final String KEY_CONVERTER_DEPTH = "pico_converter_depth";
 
+    /** HDR 영상을 낮추지 않고 보인다. */
+    private boolean wantHdr = true;
+    private static final String KEY_HDR = "pico_hdr";
+
     private boolean  hasSurface;
     private Runnable pendingReady;
 
@@ -119,6 +124,7 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
                 .getBoolean(KEY_APP_CONVERTS, false);
         converterDepth = a.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
                 .getInt(KEY_CONVERTER_DEPTH, PicoScreen.DEPTH_MODERATE);
+        wantHdr = a.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).getBoolean(KEY_HDR, true);
         screen = PicoStereo.open(a, config(false), this);
         if (screen != null) screen.setDepth(converterDepth);
         // 창이 멈췄다는 것만으로는 벗었는지 알 수 없다(다른 앱을 열어도 온다). 다시 써도
@@ -145,6 +151,23 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
         // 그림)도 전부 우리 GL 이 이 모양으로 짠다.
         return new PicoScreen.Config(EYE_W * 2, EYE_H, EYE_ASPECT,
                 PicoScreen.LAYOUT_SBS, false, true, 60f);
+    }
+
+    /**
+     * HDR 영상을 HDR 로 내보낼 수 있는가. 우리 GL 이 바로 그리는 입체 화면에는 된다. 헤드셋
+     * 변환기를 거칠 때는 아직 SDR 로 낮춰 보낸다: 변환기에 PQ·HLG 를 다루는 코드는 있지만
+     * 두 눈 그림에도 HDR 이 남는지 헤드셋에서 확인하지 못했다. 확인할 때는
+     * {@code setprop log.tag.DepthFlixHdr DEBUG} — 그러면 소스의 신호 그대로 넘긴다.
+     */
+    private boolean canShowHdr() {
+        return !monoLayout || Log.isLoggable("DepthFlixHdr", Log.DEBUG);
+    }
+
+    private void applyHdr() {
+        if (gl == null || screen == null) return;
+        boolean on = wantHdr && canShowHdr();
+        gl.setHdrOutput(!on ? Hdr.OUT_SDR : monoLayout ? Hdr.OUT_SIGNAL : Hdr.OUT_LINEAR);
+        screen.setHdr(on && gl.isHdrVideo());
     }
 
     private void reconfigure() {
@@ -253,6 +276,7 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
     public void onSurfaceReady(Surface surface, int width, int height) {
         if (gl == null || screen == null) return;
         hasSurface = true;
+        applyHdr();
         if (monoLayout) {
             // 변환기의 입력이든 평면 화면이든, 우리가 그릴 것은 눈 하나 크기의 한 장이다.
             gl.setExternalMonoTarget(surface, width, height);
@@ -339,6 +363,7 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
     @Override
     public void onPlayerChanged() {
         if (screen == null || remote == null) return;
+        applyHdr();
         updateBar();
         if (settingsShown && screen.isPanelOpen()) showSettings();
     }
@@ -440,6 +465,9 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
         String[] aspects = remote.aspectNames();
         int aspect = remote.aspect();
         rows.add(action(R.string.pico_aspect, aspect < 0 ? "" : aspects[aspect], this::showAspects));
+        if (remote.isHdr() && canShowHdr()) {
+            rows.add(PicoRow.toggle(activity.getString(R.string.pico_hdr), wantHdr, this::toggleHdr));
+        }
         rows.add(PicoRow.header(activity.getString(R.string.hdr_3d)));
         rows.add(PicoRow.toggle(activity.getString(R.string.pico_show_3d), remote.isThreeD(),
                 () -> remote.setThreeD(!remote.isThreeD())));
@@ -495,6 +523,14 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
         activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
                 .putInt(KEY_CONVERTER_DEPTH, converterDepth).apply();
         screen.setDepth(converterDepth);
+        showSettings();
+    }
+
+    private void toggleHdr() {
+        wantHdr = !wantHdr;
+        activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
+                .putBoolean(KEY_HDR, wantHdr).apply();
+        applyHdr();
         showSettings();
     }
 

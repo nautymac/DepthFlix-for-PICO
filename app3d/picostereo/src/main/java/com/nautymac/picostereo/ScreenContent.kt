@@ -1,11 +1,15 @@
 package com.nautymac.picostereo
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.MotionEvent
 import android.view.Surface
+import android.view.Window
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -416,10 +420,22 @@ private fun KeepSize(screen: PicoScreen, width: Float, height: Float) {
     }
 }
 
+private tailrec fun Context.window(): Window? =
+    when (this) {
+        is Activity -> window
+        is ContextWrapper -> baseContext.window()
+        else -> null
+    }
+
 @Composable
 private fun StereoPanel(screen: PicoScreen, modifier: Modifier = Modifier) {
+    val window = LocalContext.current.window()
     val context = LocalContext.current.applicationContext
     val converter = LocalPhysicalLengthConverter.current
+    LaunchedEffect(window, screen.hdr) {
+        window?.colorMode =
+            if (screen.hdr) ActivityInfo.COLOR_MODE_HDR else ActivityInfo.COLOR_MODE_DEFAULT
+    }
     BoxWithConstraints(modifier = modifier) {
         val windowWidth = maxWidth
         val windowHeight = maxHeight

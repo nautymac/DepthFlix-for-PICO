@@ -1,14 +1,22 @@
 package com.nauty.p3d.gl;
 
 import android.opengl.GLES20;
+import android.opengl.GLES30;
 
 /** 좌/우 뷰를 나란히(SBS) 담는 오프스크린 타깃. */
 public class Fbo {
     private int fbo, tex, rbo;
     public int width, height;
 
-    public Fbo(int w, int h) {
+    /** 채널마다 16비트 부동소수: HDR 은 1.0 을 넘고, 어두운 쪽이 8비트로는 계단진다. */
+    public final boolean floats;
+
+    public Fbo(int w, int h) { this(w, h, false); }
+
+    /** @param floats GLES 3 컨텍스트에서만. 이 기기가 못 그리면 예외 */
+    public Fbo(int w, int h, boolean floats) {
         width = w; height = h;
+        this.floats = floats;
         int[] a = new int[1];
 
         GLES20.glGenTextures(1, a, 0);  tex = a[0];
@@ -18,8 +26,8 @@ public class Fbo {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex);
         // 8비트/채널. 원래 RGB565 였는데 그러면 8비트 원본이 여기서 65,536색으로 깎여
         // 그라데이션 밴딩과 미묘한 색 차이가 났다. 메모리는 2배지만 이 기기들엔 문제없다.
-        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0,
-                GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null);
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, floats ? GLES30.GL_RGBA16F : GLES20.GL_RGBA, w, h, 0,
+                GLES20.GL_RGBA, floats ? GLES30.GL_HALF_FLOAT : GLES20.GL_UNSIGNED_BYTE, null);
         GLES20.glTexParameterf(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
         GLES20.glTexParameterf(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
         GLES20.glTexParameterf(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
@@ -38,6 +46,7 @@ public class Fbo {
         int st = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER);
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
         if (st != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+            release();
             throw new RuntimeException("FBO 불완전: 0x" + Integer.toHexString(st));
         }
     }

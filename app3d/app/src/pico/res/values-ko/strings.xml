@@ -15,6 +15,7 @@
     <string name="pico_source_auto">자동 판별</string>
     <string name="pico_depth">깊이</string>
     <string name="pico_convergence">앞뒤 위치</string>
+    <string name="pico_hdr">HDR</string>
     <string name="pico_swap">좌우 눈 바꾸기</string>
     <string name="pico_aspect">화면 비율</string>
     <string name="pico_sub_position">자막 높이</string>

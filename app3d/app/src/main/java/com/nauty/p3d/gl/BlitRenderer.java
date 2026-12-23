@@ -15,7 +15,7 @@ public class BlitRenderer {
     private static final String FS =
             "precision mediump float;\n" +
             "varying vec2 vTex;\n" +
-            "uniform sampler2D sTex;\n" +
+            "uniform mediump sampler2D sTex;\n" +
             "void main(){ gl_FragColor = texture2D(sTex, vTex); }\n";
 
     private static final float[] POS = {-1f,-1f,0f,  1f,-1f,0f,  -1f,1f,0f,  1f,1f,0f};

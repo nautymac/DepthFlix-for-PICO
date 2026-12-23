@@ -30,8 +30,10 @@ public interface VideoEngine {
         /**
          * 셰이더가 HDR->SDR 변환을 해야 하는지. 0 = 없음, 1 = PQ(HDR10), 2 = HLG.
          * Android 13 이상은 디코더가 SDR 로 내보내므로 늘 0 이다 (ExoEngine 참고).
+         *
+         * @param peakNit 영상에 적힌 가장 밝은 곳 (Hdr.peakNit)
          */
-        void onVideoHdr(int mode);
+        void onVideoHdr(int mode, float peakNit);
         void onError(String message);
         /** 오디오 트랙은 있는데 이 기기에 디코더가 없어 무음이 되는 경우. */
         void onAudioUnsupported();
