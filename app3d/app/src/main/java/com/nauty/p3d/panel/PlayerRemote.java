@@ -37,6 +37,8 @@ public interface PlayerRemote {
      */
     void goHome(String tab, String page);
     void togglePlay();
+    /** 재생 중이면 멈춘다. 그림은 그 장면 그대로 남는다. */
+    void pause();
     /** 영상은 이만큼 이동, 사진은 이전/다음 장 (5분 이상이면 열 장). */
     void skip(long deltaMs);
     /** 사진을 밀어서 넘긴다: 몇 번째인지 알리지 않는다. */

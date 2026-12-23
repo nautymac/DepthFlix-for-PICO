@@ -20,6 +20,7 @@ import com.nautymac.picostereo.PicoIcons;
 import com.nautymac.picostereo.PicoRow;
 import com.nautymac.picostereo.PicoScreen;
 import com.nautymac.picostereo.PicoStereo;
+import com.nautymac.picostereo.PicoWear;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -120,7 +121,14 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
                 .getInt(KEY_CONVERTER_DEPTH, PicoScreen.DEPTH_MODERATE);
         screen = PicoStereo.open(a, config(false), this);
         if (screen != null) screen.setDepth(converterDepth);
+        // 창이 멈췄다는 것만으로는 벗었는지 알 수 없다(다른 앱을 열어도 온다). 다시 써도
+        // 저절로 이어지지는 않는다 — 멈춘 자리에서 막대가 기다린다.
+        wear = new PicoWear(a, () -> { if (remote != null) remote.pause(); });
+        wear.start();
     }
+
+    /** 헤드셋을 벗으면 멈춘다. */
+    private PicoWear wear;
 
     /** 2D 소스를 3D 로 보려 하고, 변환기가 아직 멀쩡할 때만 헤드셋 변환기를 쓴다. */
     private boolean wantsConverter() {
@@ -225,6 +233,7 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
     @Override
     public void onDestroy() {
         main.removeCallbacks(fireReady);
+        if (wear != null) { wear.stop(); wear = null; }
         if (active == this) active = null;
         if (media != null) { media.release(); media = null; }
         PicoScreen closing = screen;

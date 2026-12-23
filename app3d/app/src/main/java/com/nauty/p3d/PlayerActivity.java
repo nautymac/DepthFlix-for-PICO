@@ -1540,6 +1540,13 @@ public class PlayerActivity extends PlayerBase
             }
         }
 
+        @Override public void pause() {
+            if (engine == null || !engine.isPlaying()) return;
+            savePositionNow();
+            engine.pause();
+            refreshLabels();
+        }
+
         @Override public void backToList()         { PlayerActivity.this.backToList(); }
         @Override public Uri current()              { return pendingUri; }
         @Override public void open(Intent i)        { PlayerActivity.this.openFromPanel(i); }

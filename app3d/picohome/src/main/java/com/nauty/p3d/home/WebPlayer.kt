@@ -21,6 +21,7 @@ import com.nautymac.picostereo.PicoIcons
 import com.nautymac.picostereo.PicoRow
 import com.nautymac.picostereo.PicoScreen
 import com.nautymac.picostereo.PicoStereo
+import com.nautymac.picostereo.PicoWear
 import java.net.URLEncoder
 import kotlin.coroutines.resume
 import kotlin.math.abs
@@ -114,6 +115,9 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         private set
     private var looking: Job? = null
     private var paused = false
+
+    /** A video on the page stops when the headset is taken off, on the stereo screen or not. */
+    private val wear = PicoWear(activity) { if (page != null) run(PageScripts.PAUSE) }
     private var touchedAt = 0L
     private var drawing: Job? = null
 
@@ -205,6 +209,7 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
     private fun create(gecko: Boolean): WebEngine {
         loadChoices()
         Log.i(TAG, "pages by " + if (gecko) "Gecko" else "the WebView")
+        wear.start()
         return if (gecko) GeckoEngine(activity, PageEvents(), mobile)
         else WebViewEngine(activity, PageEvents(), mobile)
     }
@@ -236,6 +241,7 @@ internal class WebPlayer(private val activity: Activity, private val say: (Strin
         looking?.cancel()
         leaveScreen()
         val engine = page ?: return
+        wear.stop()
         page = null
         url = ""
         progress = 1f
