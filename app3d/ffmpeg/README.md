@@ -63,3 +63,25 @@ cp fakemodule/jni/ffmpeg/config.h $DST/
 
 디코더를 더 넣고 싶으면 마지막 인자 목록에 추가한다 (`--enable-decoder=` 로 전달된다).
 지금은 기기에 없는 것만 넣었다 — 있는 코덱까지 넣으면 라이브러리만 커진다.
+
+## 애트모스 (OpenJOC)
+
+E-AC-3 안의 높이 소리(JOC)는 FFmpeg 이 풀지 못해 [OpenJOC](https://github.com/chyinan/OpenJOC) 로 푼다.
+`src/main/jni/openjoc/` 도 저장소에 없다. 없으면 `libatmosJNI.so` 를 빼고 빌드되고, 앱은
+E-AC-3 를 지금까지처럼 FFmpeg 의 5.1 로 튼다.
+
+```bash
+# v0.22.1 = 7047e3830ec5ba65055dbecccbec295c6dd850ad
+rustup target add aarch64-linux-android
+NDK=$ANDROID_HOME/ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/bin
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$NDK/aarch64-linux-android24-clang.cmd
+export CC_aarch64_linux_android=$NDK/aarch64-linux-android24-clang.cmd
+export AR_aarch64_linux_android=$NDK/llvm-ar.exe
+cargo build --release --target aarch64-linux-android -p openjoc-capi --no-default-features
+
+DST=<이 파일이 있는 폴더>/src/main/jni/openjoc
+mkdir -p $DST/arm64-v8a
+$NDK/llvm-strip --strip-debug -o $DST/arm64-v8a/libopenjoc_capi.a \
+    target/aarch64-linux-android/release/libopenjoc_capi.a
+cp crates/openjoc-capi/include/openjoc.h $DST/
+```

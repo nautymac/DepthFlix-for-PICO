@@ -3,6 +3,7 @@ package com.nauty.p3d.engine;
 import android.content.Context;
 import android.graphics.SurfaceTexture;
 import android.media.MediaCodecInfo.CodecProfileLevel;
+import android.media.MediaCrypto;
 import android.media.MediaFormat;
 import android.net.Uri;
 import android.os.Build;
@@ -26,10 +27,13 @@ import androidx.media3.common.VideoSize;
 import androidx.media3.common.text.Cue;
 import androidx.media3.common.text.CueGroup;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.decoder.ffmpeg.AtmosAudioRenderer;
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.Renderer;
+import androidx.media3.exoplayer.audio.AudioRendererEventListener;
+import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter;
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
@@ -41,6 +45,7 @@ import androidx.media3.exoplayer.video.MediaCodecVideoRenderer;
 import androidx.media3.exoplayer.video.VideoRendererEventListener;
 
 import com.nauty.p3d.gl.Hdr;
+import com.nauty.p3d.gl.TwoViewJoiner;
 import com.nauty.p3d.net.NetDataSourceFactory;
 
 import java.util.ArrayList;
@@ -56,12 +61,19 @@ public class ExoEngine implements VideoEngine {
     private ExoPlayer player;
     private Listener listener;
 
+    private Surface surface;
+    private SurfaceTexture surfaceTexture;
+    /** 공간 비디오의 두 눈을 붙여 넘기고 있다. 그동안 화면에 들어가는 폭은 두 배다. */
+    private volatile boolean twoViews;
+
     private List<TrackInfo> audioTracks = Collections.emptyList();
     private List<TrackInfo> textTracks  = Collections.emptyList();
 
     @Override
     public void open(Context ctx, Uri uri, Surface surface, SurfaceTexture st, Listener l) {
         listener = l;
+        this.surface = surface;
+        this.surfaceTexture = st;
 
         // FFmpeg 오디오 확장을 우선한다.
         //
@@ -72,7 +84,8 @@ public class ExoEngine implements VideoEngine {
         //
         // PREFER 로 두는 이유: 기기 디코더가 있는 코덱(AAC 등)까지 FFmpeg 이 가져가면
         // 손해지만, 실제로 확장 렌더러는 자기가 지원하는 포맷만 받는다.
-        DefaultRenderersFactory renderers = new ToneMappingRenderersFactory(ctx, this::reportHdr)
+        DefaultRenderersFactory renderers = new ToneMappingRenderersFactory(ctx, this::reportHdr, this::joinViews)
+                .setMediaCodecSelector(SpatialVideo.selector())
                 .setExtensionRendererMode(
                         DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER);
         Log.i(TAG, "FFmpeg 오디오 확장: "
@@ -83,7 +96,7 @@ public class ExoEngine implements VideoEngine {
         // https/content/file, DLNA 가 주는 평범한 http URL 포함)은 그대로 기본 경로를 탄다
         // (HANDOFF 1-② 참고).
         DefaultMediaSourceFactory mediaSourceFactory =
-                new DefaultMediaSourceFactory(ctx).setDataSourceFactory(new NetDataSourceFactory(ctx));
+                new DefaultMediaSourceFactory(ctx, SpatialVideo.extractors()).setDataSourceFactory(new NetDataSourceFactory(ctx));
 
         player = new ExoPlayer.Builder(ctx, renderers)
                 .setMediaSourceFactory(mediaSourceFactory)
@@ -98,7 +111,7 @@ public class ExoEngine implements VideoEngine {
 
         player.addListener(new Player.Listener() {
             @Override public void onVideoSizeChanged(VideoSize size) {
-                if (listener != null) listener.onVideoSize(size.width, size.height);
+                if (listener != null) listener.onVideoSize(twoViews ? size.width * 2 : size.width, size.height);
             }
             @Override public void onPlayerError(PlaybackException e) {
                 if (listener != null) listener.onError(e.getErrorCodeName());
@@ -274,6 +287,25 @@ public class ExoEngine implements VideoEngine {
         return MimeTypes.VIDEO_DOLBY_VISION.equals(f.sampleMimeType);
     }
 
+    private interface ViewJoiner { TwoViewJoiner join(Format format); }
+
+    /** 재생 스레드. 두 눈을 한 장으로 붙이는 것을 디코더와 화면 사이에 끼운다. */
+    private TwoViewJoiner joinViews(Format f) {
+        try {
+            boolean tenBit = f.codecs != null && f.codecs.startsWith("hvc1.2")
+                    || ColorInfo.isTransferHdr(f.colorInfo);
+            TwoViewJoiner joiner = new TwoViewJoiner(surface, surfaceTexture, f.width, f.height,
+                    tenBit, f.rotationDegrees);
+            twoViews = true;
+            Listener l = listener;
+            if (l != null) l.onSpatialVideo();
+            return joiner;
+        } catch (RuntimeException e) {
+            Log.w(TAG, "공간 비디오의 두 눈을 붙이지 못해 한쪽만 튼다", e);
+            return null;
+        }
+    }
+
     private interface DecodedHdr { void onDecodedHdr(int mode, Format format); }
 
     private static int shaderHdrMode(ColorInfo c) {
@@ -302,10 +334,12 @@ public class ExoEngine implements VideoEngine {
      */
     private static final class ToneMappingRenderersFactory extends DefaultRenderersFactory {
         private final DecodedHdr decoded;
+        private final ViewJoiner views;
 
-        ToneMappingRenderersFactory(Context ctx, DecodedHdr decoded) {
+        ToneMappingRenderersFactory(Context ctx, DecodedHdr decoded, ViewJoiner views) {
             super(ctx);
             this.decoded = decoded;
+            this.views = views;
         }
 
         @Override
@@ -319,21 +353,66 @@ public class ExoEngine implements VideoEngine {
                 if (out.get(i).getClass() == MediaCodecVideoRenderer.class) {
                     out.set(i, new ToneMappingVideoRenderer(ctx, getCodecAdapterFactory(), selector,
                             allowedVideoJoiningTimeMs, enableDecoderFallback, eventHandler,
-                            eventListener, MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY, decoded));
+                            eventListener, MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY, decoded, views));
                 }
             }
+        }
+
+        /** 애트모스를 푸는 것을 맨 앞에 둔다. 위쪽 소리를 못 내는 기기에서는 스스로 물러난다. */
+        @Override
+        protected void buildAudioRenderers(Context ctx, int extensionRendererMode,
+                MediaCodecSelector selector, boolean enableDecoderFallback, AudioSink sink,
+                Handler eventHandler, AudioRendererEventListener eventListener,
+                ArrayList<Renderer> out) {
+            out.add(new AtmosAudioRenderer(ctx, eventHandler, eventListener, sink));
+            super.buildAudioRenderers(ctx, extensionRendererMode, selector, enableDecoderFallback,
+                    sink, eventHandler, eventListener, out);
         }
     }
 
     private static final class ToneMappingVideoRenderer extends MediaCodecVideoRenderer {
         private final DecodedHdr decoded;
+        private final ViewJoiner views;
+        private TwoViewJoiner joiner;
         private String decoder;
 
         ToneMappingVideoRenderer(Context ctx, MediaCodecAdapter.Factory adapterFactory,
                 MediaCodecSelector selector, long joiningMs, boolean fallback, Handler h,
-                VideoRendererEventListener l, int maxDropped, DecodedHdr decoded) {
+                VideoRendererEventListener l, int maxDropped, DecodedHdr decoded, ViewJoiner views) {
             super(ctx, adapterFactory, selector, joiningMs, fallback, h, l, maxDropped);
             this.decoded = decoded;
+            this.views = views;
+        }
+
+        @Override
+        protected MediaCodecAdapter.Configuration getMediaCodecConfiguration(MediaCodecInfo info,
+                Format format, MediaCrypto crypto, float rate) {
+            MediaCodecAdapter.Configuration c =
+                    super.getMediaCodecConfiguration(info, format, crypto, rate);
+            if (!SpatialVideo.MIME.equals(info.codecMimeType)) return c;
+            closeJoiner();
+            joiner = views.join(format);
+            if (joiner == null) return c;
+            c.mediaFormat.setInteger(MediaFormat.KEY_ROTATION, 0);   // 붙이는 쪽이 돌린다
+            return MediaCodecAdapter.Configuration.createForVideoDecoding(
+                    info, c.mediaFormat, format, joiner.getSurface(), crypto);
+        }
+
+        @Override
+        protected void onCodecReleased(String name) {
+            super.onCodecReleased(name);
+            closeJoiner();
+        }
+
+        @Override
+        protected void onReset() {
+            super.onReset();
+            closeJoiner();
+        }
+
+        private void closeJoiner() {
+            if (joiner != null) joiner.release();
+            joiner = null;
         }
 
         /**

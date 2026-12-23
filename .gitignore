@@ -5,6 +5,7 @@ app3d/ffmpeg/build/
 app3d/picostereo/build/
 app3d/picohome/build/
 app3d/ffmpeg/.cxx/
+app3d/app/.cxx/
 app3d/.gradle/
 app3d/.kotlin/
 app3d/local.properties
@@ -30,6 +31,9 @@ keystore.properties
 
 # FFmpeg 정적 라이브러리와 헤더 (app3d/ffmpeg/README.md 의 스크립트로 재생성)
 app3d/ffmpeg/src/main/jni/ffmpeg/
+
+# OpenJOC 정적 라이브러리와 헤더 (돌비 애트모스. 만드는 법은 app3d/ffmpeg/README.md)
+app3d/ffmpeg/src/main/jni/openjoc/
 
 # Leia CNSDK — 기기에서 추출한 것이라 재배포 불가. 커밋 금지 (lumepad/redmagic 둘 다)
 app3d/app/libs/lumepad/

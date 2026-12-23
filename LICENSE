@@ -32,3 +32,4 @@ Third-party libraries used at build time keep their own licences:
   AndroidX Media3 (ExoPlayer)  Apache-2.0
   libVLC for Android           LGPL-2.1-or-later
   FFmpeg                       LGPL-2.1-or-later (as configured here)
+  OpenJOC                      Apache-2.0

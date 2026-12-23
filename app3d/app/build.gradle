@@ -26,6 +26,14 @@ android {
 
     buildFeatures { buildConfig true }
 
+    // libtwoviews.so: 공간 비디오(MV-HEVC)의 두 눈을 꺼낸다
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.31.6'
+        }
+    }
+
     // device: 어느 기기(커넥터)냐. dist: 어디로 배포하느냐.
     //   github — 지금까지의 빌드 그대로. targetSdk 28, 유튜브, Leia 커넥터 동봉.
     //   play   — Google Play 내부 테스트용. targetSdk 35(스코프드 스토리지), 유튜브 없음,

@@ -60,3 +60,16 @@ endif()
 # 16KB 페이지 크기 기기 지원 (Google Play 가 신규 앱에 요구). NDK 26 의 기본값은 4KB 라
 # LOAD 세그먼트 정렬을 직접 올려야 한다 — llvm-readelf -l 로 Align 0x4000 을 확인할 것.
 target_link_options(ffmpegJNI PRIVATE "-Wl,-z,max-page-size=16384")
+
+# 애트모스(E-AC-3 JOC). 라이브러리를 만들지 않은 곳에서는 빠지고, 그러면 바탕 5.1/7.1 만 나온다.
+set(openjoc_location "${CMAKE_CURRENT_SOURCE_DIR}/openjoc")
+if(EXISTS "${openjoc_location}/${ANDROID_ABI}/libopenjoc_capi.a")
+    add_library(openjoc STATIC IMPORTED)
+    set_target_properties(openjoc PROPERTIES
+            IMPORTED_LOCATION "${openjoc_location}/${ANDROID_ABI}/libopenjoc_capi.a"
+            INTERFACE_INCLUDE_DIRECTORIES "${openjoc_location}")
+    add_library(atmosJNI SHARED atmos_jni.cc)
+    target_link_libraries(atmosJNI PRIVATE openjoc PRIVATE ${android_log_lib})
+    target_link_options(atmosJNI PRIVATE
+            "-Wl,--gc-sections" "-Wl,--exclude-libs,ALL" "-Wl,-z,max-page-size=16384")
+endif()

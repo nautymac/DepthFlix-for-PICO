@@ -103,6 +103,8 @@ public class PlayerActivity extends PlayerBase
     private boolean manualChoice = false;
     /** 픽셀 판별이 결과를 적용했는지. 해상도 기반 보정이 덮어쓰지 않게 한다. */
     private boolean detected = false;
+    /** 두 눈이 따로 든 영상 (onSpatialVideo). 배치를 판별할 필요가 없다. */
+    private boolean spatialVideo = false;
     private String  mediaKey;
 
     // ---- 사진 모드
@@ -544,6 +546,7 @@ public class PlayerActivity extends PlayerBase
 
         MediaLibrary.Item it = photos.get(photoIndex);
         pendingUri = it.uri;
+        spatialVideo = false;
         mediaKey   = it.name;
         itemKey    = Recents.keyOf(this, pendingUri, getIntent().getStringExtra(EXTRA_USB_TREE));
 
@@ -1997,6 +2000,11 @@ public class PlayerActivity extends PlayerBase
      */
     private void startStereoDetection() {
         final Uri uri = pendingUri;
+        if (spatialVideo) {
+            detected = true;
+            applySourceFormat(SourceFormat.SBS_FULL);
+            return;
+        }
         new Thread(new Runnable() {
             @Override public void run() {
                 final SourceFormat f = StereoDetect.detect(PlayerActivity.this, uri);
@@ -2004,7 +2012,7 @@ public class PlayerActivity extends PlayerBase
                     // 판별 실패(스트림 등). 임시 추측은 그대로 두되, 그 사실을 패널에 알린다.
                     ui.post(new Runnable() {
                         @Override public void run() {
-                            if (isFinishing() || manualChoice || detected || panel == null) return;
+                            if (isFinishing() || manualChoice || detected || spatialVideo || panel == null) return;
                             panel.onSourceUndetected(
                                     glView.getSourceFormat() == SourceFormat.MONO_2D);
                         }
@@ -2015,7 +2023,7 @@ public class PlayerActivity extends PlayerBase
                     @Override public void run() {
                         // 그 사이 사용자가 직접 골랐으면 그쪽이 우선.
                         // 파일명으로 임시 적용한 값은 여기서 덮어쓴다 (이름은 틀릴 수 있다).
-                        if (isFinishing() || manualChoice) return;
+                        if (isFinishing() || manualChoice || spatialVideo) return;
                         detected = true;
                         SourceFormat before = glView.getSourceFormat();
                         glView.setSourceFormat(f);   // 자동 판별이므로 저장은 하지 않는다
@@ -2246,13 +2254,28 @@ public class PlayerActivity extends PlayerBase
         });
     }
 
+    /** 두 눈이 따로 든 영상은 판별할 것이 없다. 엔진이 좌우로 붙여서 넘긴다. */
+    @Override
+    public void onSpatialVideo() {
+        ui.post(new Runnable() {
+            @Override public void run() {
+                if (isFinishing()) return;
+                spatialVideo = true;
+                if (manualChoice) return;
+                detected = true;
+                applySourceFormat(SourceFormat.SBS_FULL);
+                refreshLabels();
+            }
+        });
+    }
+
     @Override
     public void onVideoSize(final int width, final int height) {
         ui.post(new Runnable() {
             @Override public void run() {
                 glView.setVideoSize(width, height);
                 SourceFormat byAspect = SourceFormat.fromAspect(width, height);
-                if (!manualChoice && byAspect != null) {
+                if (!manualChoice && !spatialVideo && byAspect != null) {
                     if (!detected) {
                         applySourceFormat(byAspect);
                     } else {

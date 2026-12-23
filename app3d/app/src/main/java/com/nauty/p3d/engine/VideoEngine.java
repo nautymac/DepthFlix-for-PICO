@@ -34,6 +34,10 @@ public interface VideoEngine {
          * @param peakNit 영상에 적힌 가장 밝은 곳 (Hdr.peakNit)
          */
         void onVideoHdr(int mode, float peakNit);
+        /**
+         * 두 눈이 따로 든 공간 비디오다. 화면에는 좌우로 나란히 붙인 그림(full SBS)으로 들어온다.
+         */
+        default void onSpatialVideo() {}
         void onError(String message);
         /** 오디오 트랙은 있는데 이 기기에 디코더가 없어 무음이 되는 경우. */
         void onAudioUnsupported();
