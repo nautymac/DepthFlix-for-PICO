@@ -13,6 +13,7 @@ only; other PICO headsets are not supported.
 
 - 3D video and photos, side by side or top and bottom, half or full. The layout is detected from the
   pixels, not trusted from the file name.
+- Spatial video from an iPhone or Apple Vision Pro (MV-HEVC, `.mov` and `.mp4`), in 3D by itself.
 - Flat video and photos, turned into 3D by the headset's own converter. If that is not available, the
   app makes the 3D itself.
 - Files on the headset, USB drives, SMB shares, DLNA servers and direct video addresses. Once a USB drive
@@ -20,7 +21,12 @@ only; other PICO headsets are not supported.
 - Videos on the web: a browser inside the app opens YouTube and Prime Video and shows them in 3D. Any other site
   opens by its address.
 - Links shared from another app ("Share" → DepthFlix).
-- Subtitles (`.srt`, `.smi`, text tracks inside the file), drawn once for each eye. DTS and AC3 sound.
+- Subtitles (`.srt`, `.smi`, text tracks inside the file), drawn once for each eye.
+- HDR10, HLG and Dolby Vision, shown as HDR. Profile 7 (UHD Blu-ray) plays as HDR10.
+- AC3, E-AC3 and DTS sound. Dolby Atmos inside E-AC3 goes to the headset's spatial audio with its height channels;
+  Atmos inside TrueHD plays as its 7.1 bed.
+
+Taking the headset off pauses the video.
 
 ## Using it
 
@@ -90,7 +96,8 @@ gradlew :app:assemblePicoGithubDebug
 
 - The headset's 2D-to-3D converter has no published interface. The app calls it inside PICO's own video
   player, as installed on the headset, and falls back to its own 3D if that fails. It refuses to run on
-  the emulator, so it is unconfirmed.
+  the emulator.
+- Spatial video in an `.mkv` file shows one eye only, as flat video.
 - Protected (DRM) video plays only on its web page, in the quality the site allows a browser. For Prime Video that was
   540p.
 - Sign-ins on web sites are kept in this app and not shared with the headset's other browsers.
