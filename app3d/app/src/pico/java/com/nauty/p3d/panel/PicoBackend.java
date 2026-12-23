@@ -167,7 +167,7 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
         if (gl == null || screen == null) return;
         boolean on = wantHdr && canShowHdr();
         gl.setHdrOutput(!on ? Hdr.OUT_SDR : monoLayout ? Hdr.OUT_SIGNAL : Hdr.OUT_LINEAR);
-        screen.setHdr(on && gl.isHdrVideo());
+        screen.setHdr(on && gl.getHdrMode() != Hdr.NONE);
     }
 
     private void reconfigure() {
@@ -465,8 +465,9 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
         String[] aspects = remote.aspectNames();
         int aspect = remote.aspect();
         rows.add(action(R.string.pico_aspect, aspect < 0 ? "" : aspects[aspect], this::showAspects));
-        if (remote.isHdr() && canShowHdr()) {
-            rows.add(PicoRow.toggle(activity.getString(R.string.pico_hdr), wantHdr, this::toggleHdr));
+        String hdr = remote.hdrName();
+        if (hdr != null && canShowHdr()) {
+            rows.add(PicoRow.toggle(hdr, wantHdr, this::toggleHdr));
         }
         rows.add(PicoRow.header(activity.getString(R.string.hdr_3d)));
         rows.add(PicoRow.toggle(activity.getString(R.string.pico_show_3d), remote.isThreeD(),

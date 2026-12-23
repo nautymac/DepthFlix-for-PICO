@@ -85,7 +85,11 @@ void main() {
     vec2 t = vTex;
     t.x += uShearTop - vTex.y * uShearSlope;
     vec4 c = texture2D(sTexture, t);
-    if (uHdr != 0 && uLinearOut != 0) {
+    if (uHdr == 3) {
+        // 돌비 비전 디코더가 화면에 맞춰 눌러 담은 그림 (Hdr.DOLBY). 원색만 옮기면 된다.
+        c.rgb = BT2020_TO_709 * pow(max(c.rgb, 0.0), vec3(2.16));
+        if (uLinearOut == 0) c.rgb = pow(clamp(c.rgb, 0.0, 1.0), vec3(1.0 / 2.2));
+    } else if (uHdr != 0 && uLinearOut != 0) {
         vec3 lin = uHdr == 1 ? pqToLinear(c.rgb) : hlgToLinear(c.rgb) * 0.1;
         // BT.709 밖의 색은 음수로 남는다 — scRGB 는 그것을 색으로 읽는다.
         c.rgb = BT2020_TO_709 * rollOff(lin) * (10000.0 / uScreenNit);

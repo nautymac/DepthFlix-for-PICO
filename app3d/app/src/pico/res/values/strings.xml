@@ -15,7 +15,6 @@
     <string name="pico_source_auto">Detect automatically</string>
     <string name="pico_depth">Depth</string>
     <string name="pico_convergence">Nearer or farther</string>
-    <string name="pico_hdr">HDR</string>
     <string name="pico_swap">Swap left and right eye</string>
     <string name="pico_aspect">Picture shape</string>
     <string name="pico_sub_position">Subtitle height</string>

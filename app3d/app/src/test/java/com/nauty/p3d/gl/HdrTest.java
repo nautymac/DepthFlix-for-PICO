@@ -39,4 +39,18 @@ public class HdrTest {
         assertEquals(0.5807f, Hdr.subtitleWhite(Hdr.PQ), 0.001f);
         assertEquals(0.75f, Hdr.subtitleWhite(Hdr.HLG), 0f);
     }
+
+    @Test public void dolbyDecoderGivesItsOwnSignal() {
+        assertEquals(Hdr.DOLBY, Hdr.decodedAs("c2.dolby.decoder.hevc", 6, 3));
+        assertEquals(Hdr.DOLBY, Hdr.decodedAs("c2.dolby.decoder.hevc", 6, 0));
+        assertEquals(Hdr.NONE, Hdr.decodedAs("c2.dolby.decoder.hevc", 1, 3));
+    }
+
+    @Test public void otherDecodersGiveTheBaseLayer() {
+        assertEquals(Hdr.PQ, Hdr.decodedAs("c2.qti.hevc.decoder", 6, 6));
+        assertEquals(Hdr.HLG, Hdr.decodedAs("c2.qti.hevc.decoder", 6, 7));
+        assertEquals(Hdr.NONE, Hdr.decodedAs("c2.qti.hevc.decoder", 1, 3));
+        assertEquals(Hdr.PQ, Hdr.decodedAs("c2.dolby.decoder.hevc", 6, 6));
+        assertEquals(Hdr.NONE, Hdr.decodedAs(null, 0, 0));
+    }
 }

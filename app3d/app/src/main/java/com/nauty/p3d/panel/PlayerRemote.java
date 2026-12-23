@@ -51,8 +51,8 @@ public interface PlayerRemote {
     void setSourceFormat(SourceFormat f);
     void redetectSource();
 
-    /** HDR 영상인가. */
-    boolean isHdr();
+    /** HDR 영상이면 그 방식의 이름(HDR10, Dolby Vision …), 아니면 null. */
+    String hdrName();
 
     boolean isThreeD();
     void setThreeD(boolean on);

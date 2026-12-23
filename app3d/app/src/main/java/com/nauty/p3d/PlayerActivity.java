@@ -1578,7 +1578,7 @@ public class PlayerActivity extends PlayerBase
 
         @Override public void redetectSource() { redetect(); }
 
-        @Override public boolean isHdr() { return glView.isHdrVideo(); }
+        @Override public String hdrName() { return com.nauty.p3d.gl.Hdr.nameOf(glView.getHdrMode()); }
 
         @Override public boolean isThreeD() { return glView.getOutput() != Stereo3DView.Output.TWO_D; }
 

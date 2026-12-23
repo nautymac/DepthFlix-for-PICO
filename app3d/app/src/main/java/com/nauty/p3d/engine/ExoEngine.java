@@ -2,11 +2,13 @@ package com.nauty.p3d.engine;
 
 import android.content.Context;
 import android.graphics.SurfaceTexture;
+import android.media.MediaCodecInfo.CodecProfileLevel;
 import android.media.MediaFormat;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.util.Log;
+import android.util.Pair;
 import android.view.Surface;
 
 import androidx.annotation.OptIn;
@@ -29,7 +31,9 @@ import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.Renderer;
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter;
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.MergingMediaSource;
@@ -68,7 +72,7 @@ public class ExoEngine implements VideoEngine {
         //
         // PREFER 로 두는 이유: 기기 디코더가 있는 코덱(AAC 등)까지 FFmpeg 이 가져가면
         // 손해지만, 실제로 확장 렌더러는 자기가 지원하는 포맷만 받는다.
-        DefaultRenderersFactory renderers = new ToneMappingRenderersFactory(ctx)
+        DefaultRenderersFactory renderers = new ToneMappingRenderersFactory(ctx, this::reportHdr)
                 .setExtensionRendererMode(
                         DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER);
         Log.i(TAG, "FFmpeg 오디오 확장: "
@@ -119,13 +123,9 @@ public class ExoEngine implements VideoEngine {
                             Log.i(TAG, "영상 트랙 " + f.sampleMimeType + " " + f.width + "x" + f.height
                                     + " color=" + describe(f.colorInfo)
                                     + (g.isTrackSelected(i) ? " [선택됨]" : ""));
-                            if (g.isTrackSelected(i) && listener != null) {
-                                int mode = shaderHdrMode(f.colorInfo);
-                                float peak = Hdr.peakNit(f.colorInfo == null || mode == Hdr.HLG
-                                        ? null : f.colorInfo.hdrStaticInfo);
-                                if (mode != 0) Log.i(TAG, "HDR 영상 → 셰이더 톤매핑 (mode " + mode
-                                        + ", 가장 밝은 곳 " + (int) peak + " nit)");
-                                listener.onVideoHdr(mode, peak);
+                            // 돌비 비전은 어느 디코더가 풀었는지에 달렸다 — 렌더러가 알려 온다.
+                            if (g.isTrackSelected(i) && !isDolbyVision(f)) {
+                                reportHdr(shaderHdrMode(f.colorInfo), f);
                             }
                         }
                         continue;
@@ -261,6 +261,21 @@ public class ExoEngine implements VideoEngine {
      */
     private static final boolean USE_DECODER_TONEMAP = false;
 
+    /** 재생 스레드에서도 온다 (ToneMappingVideoRenderer). */
+    private void reportHdr(int mode, Format f) {
+        Listener l = listener;
+        if (l == null) return;
+        float peak = Hdr.peakNit(f.colorInfo == null || mode == Hdr.HLG ? null : f.colorInfo.hdrStaticInfo);
+        if (mode != Hdr.NONE) Log.i(TAG, "HDR 영상: " + Hdr.nameOf(mode) + ", 가장 밝은 곳 " + (int) peak + " nit");
+        l.onVideoHdr(mode, peak);
+    }
+
+    private static boolean isDolbyVision(Format f) {
+        return MimeTypes.VIDEO_DOLBY_VISION.equals(f.sampleMimeType);
+    }
+
+    private interface DecodedHdr { void onDecodedHdr(int mode, Format format); }
+
     private static int shaderHdrMode(ColorInfo c) {
         if (c == null) return 0;
         if (USE_DECODER_TONEMAP && Build.VERSION.SDK_INT >= 33) return 0;
@@ -286,7 +301,12 @@ public class ExoEngine implements VideoEngine {
      * MediaCodecVideoRenderer 만 우리 것으로 바꿔 끼운다 — 확장 렌더러 순서는 유지.
      */
     private static final class ToneMappingRenderersFactory extends DefaultRenderersFactory {
-        ToneMappingRenderersFactory(Context ctx) { super(ctx); }
+        private final DecodedHdr decoded;
+
+        ToneMappingRenderersFactory(Context ctx, DecodedHdr decoded) {
+            super(ctx);
+            this.decoded = decoded;
+        }
 
         @Override
         protected void buildVideoRenderers(Context ctx, int extensionRendererMode,
@@ -299,23 +319,87 @@ public class ExoEngine implements VideoEngine {
                 if (out.get(i).getClass() == MediaCodecVideoRenderer.class) {
                     out.set(i, new ToneMappingVideoRenderer(ctx, getCodecAdapterFactory(), selector,
                             allowedVideoJoiningTimeMs, enableDecoderFallback, eventHandler,
-                            eventListener, MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY));
+                            eventListener, MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY, decoded));
                 }
             }
         }
     }
 
     private static final class ToneMappingVideoRenderer extends MediaCodecVideoRenderer {
+        private final DecodedHdr decoded;
+        private String decoder;
+
         ToneMappingVideoRenderer(Context ctx, MediaCodecAdapter.Factory adapterFactory,
                 MediaCodecSelector selector, long joiningMs, boolean fallback, Handler h,
-                VideoRendererEventListener l, int maxDropped) {
+                VideoRendererEventListener l, int maxDropped, DecodedHdr decoded) {
             super(ctx, adapterFactory, selector, joiningMs, fallback, h, l, maxDropped);
+            this.decoded = decoded;
+        }
+
+        /**
+         * UHD 블루레이의 돌비 비전(프로파일 7)은 HDR10 기본 층에 보강 층을 얹은 것이다. 이 프로파일을
+         * 아는 디코더는 드물고 라이브러리는 대신할 디코더도 찾아 주지 않아 재생이 안 된다. 기본 층은
+         * 보통의 HEVC 라서 HEVC 디코더에 주면 나머지를 건너뛰고 HDR10 으로 나온다.
+         */
+        private static Format playable(MediaCodecSelector selector, Format f)
+                throws MediaCodecUtil.DecoderQueryException {
+            if (!isDolbyVision(f)) return f;
+            Pair<Integer, Integer> profile = MediaCodecUtil.getCodecProfileAndLevel(f);
+            if (profile == null || profile.first != CodecProfileLevel.DolbyVisionProfileDvheDtb) return f;
+            for (MediaCodecInfo info : selector.getDecoderInfos(f.sampleMimeType, false, false)) {
+                for (CodecProfileLevel can : info.getProfileLevels()) {
+                    if (can.profile == profile.first) return f;
+                }
+            }
+            return asHevc(f);
+        }
+
+        private static Format asHevc(Format f) {
+            return f.buildUpon().setSampleMimeType(MimeTypes.VIDEO_H265).setCodecs(null).build();
+        }
+
+        @Override
+        protected int supportsFormat(MediaCodecSelector selector, Format format)
+                throws MediaCodecUtil.DecoderQueryException {
+            return super.supportsFormat(selector, playable(selector, format));
+        }
+
+        @Override
+        protected List<MediaCodecInfo> getDecoderInfos(MediaCodecSelector selector, Format format,
+                boolean secure) throws MediaCodecUtil.DecoderQueryException {
+            return super.getDecoderInfos(selector, playable(selector, format), secure);
+        }
+
+        @Override
+        protected void onCodecInitialized(String name, MediaCodecAdapter.Configuration configuration,
+                long atMs, long tookMs) {
+            decoder = name;
+            super.onCodecInitialized(name, configuration, atMs, tookMs);
+        }
+
+        private static int num(MediaFormat f, String key) {
+            return f.containsKey(key) ? f.getInteger(key) : 0;
+        }
+
+        @Override
+        protected void onOutputFormatChanged(Format format, MediaFormat out) {
+            super.onOutputFormatChanged(format, out);
+            if (out == null || !isDolbyVision(format)) return;
+            int standard = num(out, MediaFormat.KEY_COLOR_STANDARD);
+            int transfer = num(out, MediaFormat.KEY_COLOR_TRANSFER);
+            Log.i(TAG, "돌비 비전 " + format.codecs + " → " + decoder + ": "
+                    + num(out, MediaFormat.KEY_WIDTH) + "x" + num(out, MediaFormat.KEY_HEIGHT)
+                    + " standard=" + standard + " transfer=" + transfer
+                    + " range=" + num(out, MediaFormat.KEY_COLOR_RANGE));
+            decoded.onDecodedHdr(Hdr.decodedAs(decoder, standard, transfer), format);
         }
 
         @Override
         protected MediaFormat getMediaFormat(Format format, String codecMimeType,
                 CodecMaxValues codecMaxValues, float codecOperatingRate,
                 boolean deviceNeedsNoPostProcessWorkaround, int tunnelingAudioSessionId) {
+            // HEVC 디코더에 돌비 비전의 프로파일 번호를 주면 못 연다고 할 수 있다.
+            if (isDolbyVision(format) && MimeTypes.VIDEO_H265.equals(codecMimeType)) format = asHevc(format);
             MediaFormat mf = super.getMediaFormat(format, codecMimeType, codecMaxValues,
                     codecOperatingRate, deviceNeedsNoPostProcessWorkaround, tunnelingAudioSessionId);
             if (USE_DECODER_TONEMAP && Build.VERSION.SDK_INT >= 33

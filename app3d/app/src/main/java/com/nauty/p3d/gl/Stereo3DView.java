@@ -203,10 +203,13 @@ public class Stereo3DView extends GLSurfaceView {
 
     /** 지금 실제로 나가는 방식. HDR 영상이 아니거나 이 기기가 못 하면 SDR 이다. */
     private int hdrOut() {
-        return hdrMode != Hdr.NONE && hdrCapable && extTarget != null ? hdrOutput : Hdr.OUT_SDR;
+        if (hdrMode == Hdr.NONE || !hdrCapable || extTarget == null) return Hdr.OUT_SDR;
+        // 돌비 디코더가 내준 그림은 PQ 도 HLG 도 아니어서 신호 그대로 넘기면 알아볼 데가 없다.
+        return hdrMode == Hdr.DOLBY && hdrOutput == Hdr.OUT_SIGNAL ? Hdr.OUT_SDR : hdrOutput;
     }
 
-    public boolean isHdrVideo() { return hdrMode != Hdr.NONE; }
+    /** 지금 영상의 HDR 방식 ({@link Hdr} 의 PQ·HLG·DOLBY), 아니면 NONE. */
+    public int getHdrMode() { return hdrMode; }
 
     @Override
     public void surfaceDestroyed(android.view.SurfaceHolder holder) {

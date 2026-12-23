@@ -14,8 +14,36 @@ package com.nauty.p3d.gl;
 public final class Hdr {
     private Hdr() {}
 
-    /** 소스의 전달함수 (p3d_src.frag 의 uHdr). */
-    public static final int NONE = 0, PQ = 1, HLG = 2;
+    /**
+     * 디코더가 내준 그림의 신호 (p3d_src.frag 의 uHdr).
+     *
+     * DOLBY 는 돌비 비전 디코더가 이 화면에 맞춰 이미 밝기를 눌러 담은 그림이다. PQ 가 아니라
+     * BT.2020 원색에 감마 {@link #DOLBY_GAMMA}, 1.0 = 화면의 가장 밝은 흰색이다.
+     */
+    public static final int NONE = 0, PQ = 1, HLG = 2, DOLBY = 3;
+
+    /** PICO Space Pro 의 /vendor/etc/dolby_vision.cfg: TEOTF = POWER, Tgamma = 2.16, Tmax = 156. */
+    public static final float DOLBY_GAMMA = 2.16f;
+
+    /**
+     * 돌비 비전 트랙을 디코더가 무엇으로 내줬는가. 같은 파일도 기기에 따라 돌비 디코더가 풀거나
+     * HEVC 디코더가 기본 층(HDR10)만 풀므로 트랙 정보만으로는 알 수 없다.
+     *
+     * @param codec    쓰인 디코더의 이름
+     * @param standard MediaFormat.KEY_COLOR_STANDARD, 없으면 0
+     * @param transfer MediaFormat.KEY_COLOR_TRANSFER, 없으면 0
+     */
+    public static int decodedAs(String codec, int standard, int transfer) {
+        if (transfer == 6 /* COLOR_TRANSFER_ST2084 */) return PQ;
+        if (transfer == 7 /* COLOR_TRANSFER_HLG */) return HLG;
+        boolean dolby = codec != null && codec.toLowerCase(java.util.Locale.ROOT).contains(".dolby.");
+        return dolby && standard == 6 /* COLOR_STANDARD_BT2020 */ ? DOLBY : NONE;
+    }
+
+    /** 설정에 보일 이름. */
+    public static String nameOf(int source) {
+        return source == DOLBY ? "Dolby Vision" : source == HLG ? "HDR (HLG)" : source == PQ ? "HDR10" : null;
+    }
 
     public static final int OUT_SDR = 0, OUT_LINEAR = 1, OUT_SIGNAL = 2;
 
