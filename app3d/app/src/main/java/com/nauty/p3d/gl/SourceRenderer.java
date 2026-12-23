@@ -22,7 +22,7 @@ public class SourceRenderer {
 
     private final int program;
     private final int aPosition, aTexCoord, uSTMatrix, uShearTop, uShearSlope, uBottomCut, uHdr;
-    private final int uLinearOut, uScreenNit, uPeakPq, uScreenPq;
+    private final int uHdrOut, uScreenNit, uPeakPq, uScreenPq;
     private final FloatBuffer posBuf;
     private final float[] uv = new float[8];
     private final FloatBuffer uvBuf;
@@ -30,15 +30,15 @@ public class SourceRenderer {
     /** 0 = 없음, 1 = PQ, 2 = HLG (p3d_src.frag 의 uHdr). UI 스레드에서 바꾸고 draw 가 읽는다. */
     private volatile int hdrMode = 0;
 
-    /** HDR 을 SDR 로 낮추지 않고 선형으로 낸다 (Hdr.OUT_LINEAR). */
-    private boolean linearOut = false;
+    /** {@link Hdr} 의 OUT_*. */
+    private int hdrOut = Hdr.OUT_SDR;
     private float peakNit = Hdr.USUAL_PEAK_NIT;
 
-    public void setHdrMode(int mode) { setHdrMode(mode, false, Hdr.USUAL_PEAK_NIT); }
+    public void setHdrMode(int mode) { setHdrMode(mode, Hdr.OUT_SDR, Hdr.USUAL_PEAK_NIT); }
 
-    public void setHdrMode(int mode, boolean linear, float peak) {
+    public void setHdrMode(int mode, int out, float peak) {
         hdrMode = mode;
-        linearOut = linear;
+        hdrOut = out;
         peakNit = peak;
     }
 
@@ -53,7 +53,7 @@ public class SourceRenderer {
         uShearSlope = GLES20.glGetUniformLocation(program, "uShearSlope");
         uBottomCut  = GLES20.glGetUniformLocation(program, "uBottomCut");
         uHdr        = GLES20.glGetUniformLocation(program, "uHdr");
-        uLinearOut  = GLES20.glGetUniformLocation(program, "uLinearOut");
+        uHdrOut     = GLES20.glGetUniformLocation(program, "uHdrOut");
         uScreenNit  = GLES20.glGetUniformLocation(program, "uScreenNit");
         uPeakPq     = GLES20.glGetUniformLocation(program, "uPeakPq");
         uScreenPq   = GLES20.glGetUniformLocation(program, "uScreenPq");
@@ -97,7 +97,7 @@ public class SourceRenderer {
         GLES20.glUniform1f(uShearSlope, shearSlope);
         GLES20.glUniform1f(uBottomCut, bottomCut);
         GLES20.glUniform1i(uHdr, hdrMode);
-        GLES20.glUniform1i(uLinearOut, linearOut ? 1 : 0);
+        GLES20.glUniform1i(uHdrOut, hdrOut);
         float peakPq = Hdr.pq(peakNit);
         GLES20.glUniform1f(uScreenNit, Hdr.SCREEN_NIT);
         GLES20.glUniform1f(uPeakPq, peakPq);

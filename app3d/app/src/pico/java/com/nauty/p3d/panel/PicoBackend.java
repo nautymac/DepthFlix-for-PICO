@@ -153,21 +153,11 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
                 PicoScreen.LAYOUT_SBS, false, true, 60f);
     }
 
-    /**
-     * HDR 영상을 HDR 로 내보낼 수 있는가. 우리 GL 이 바로 그리는 입체 화면에는 된다. 헤드셋
-     * 변환기를 거칠 때는 아직 SDR 로 낮춰 보낸다: 변환기에 PQ·HLG 를 다루는 코드는 있지만
-     * 두 눈 그림에도 HDR 이 남는지 헤드셋에서 확인하지 못했다. 확인할 때는
-     * {@code setprop log.tag.DepthFlixHdr DEBUG} — 그러면 소스의 신호 그대로 넘긴다.
-     */
-    private boolean canShowHdr() {
-        return !monoLayout || Log.isLoggable("DepthFlixHdr", Log.DEBUG);
-    }
-
+    /** 헤드셋 변환기를 거치든 우리 GL 이 바로 그리든 화면에서의 밝기는 같다 ({@link Hdr}). */
     private void applyHdr() {
         if (gl == null || screen == null) return;
-        boolean on = wantHdr && canShowHdr();
-        gl.setHdrOutput(!on ? Hdr.OUT_SDR : monoLayout ? Hdr.OUT_SIGNAL : Hdr.OUT_LINEAR);
-        screen.setHdr(on && gl.getHdrMode() != Hdr.NONE);
+        gl.setHdrOutput(!wantHdr ? Hdr.OUT_SDR : monoLayout ? Hdr.OUT_SCREEN : Hdr.OUT_LINEAR);
+        screen.setHdr(wantHdr && !monoLayout && gl.getHdrMode() != Hdr.NONE);
     }
 
     private void reconfigure() {
@@ -466,7 +456,7 @@ public final class PicoBackend implements PanelBackend, PicoScreen.Listener {
         int aspect = remote.aspect();
         rows.add(action(R.string.pico_aspect, aspect < 0 ? "" : aspects[aspect], this::showAspects));
         String hdr = remote.hdrName();
-        if (hdr != null && canShowHdr()) {
+        if (hdr != null) {
             rows.add(PicoRow.toggle(hdr, wantHdr, this::toggleHdr));
         }
         rows.add(PicoRow.header(activity.getString(R.string.hdr_3d)));

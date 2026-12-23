@@ -35,11 +35,6 @@ public class HdrTest {
         assertEquals(Hdr.SCREEN_NIT, Hdr.peakNit(info(0, 90)), 0f);
     }
 
-    @Test public void subtitlesAtReferenceWhite() {
-        assertEquals(0.5807f, Hdr.subtitleWhite(Hdr.PQ), 0.001f);
-        assertEquals(0.75f, Hdr.subtitleWhite(Hdr.HLG), 0f);
-    }
-
     @Test public void dolbyDecoderGivesItsOwnSignal() {
         assertEquals(Hdr.DOLBY, Hdr.decodedAs("c2.dolby.decoder.hevc", 6, 3));
         assertEquals(Hdr.DOLBY, Hdr.decodedAs("c2.dolby.decoder.hevc", 6, 0));

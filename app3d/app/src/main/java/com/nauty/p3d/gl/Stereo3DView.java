@@ -203,9 +203,7 @@ public class Stereo3DView extends GLSurfaceView {
 
     /** 지금 실제로 나가는 방식. HDR 영상이 아니거나 이 기기가 못 하면 SDR 이다. */
     private int hdrOut() {
-        if (hdrMode == Hdr.NONE || !hdrCapable || extTarget == null) return Hdr.OUT_SDR;
-        // 돌비 디코더가 내준 그림은 PQ 도 HLG 도 아니어서 신호 그대로 넘기면 알아볼 데가 없다.
-        return hdrMode == Hdr.DOLBY && hdrOutput == Hdr.OUT_SIGNAL ? Hdr.OUT_SDR : hdrOutput;
+        return hdrMode == Hdr.NONE || !hdrCapable || extTarget == null ? Hdr.OUT_SDR : hdrOutput;
     }
 
     /** 지금 영상의 HDR 방식 ({@link Hdr} 의 PQ·HLG·DOLBY), 아니면 NONE. */
@@ -572,7 +570,7 @@ public class Stereo3DView extends GLSurfaceView {
                 external = null;
             }
             if (external == null) {
-                external = ExternalGlTarget.create(s, extW, extH, hdr, hdrMode);
+                external = ExternalGlTarget.create(s, extW, extH, hdr);
                 if (external == null) {
                     if (hdr != Hdr.OUT_SDR) { noHdr("창 서피스"); return false; }
                     extTarget = null;                                 // 한 번 실패하면 포기
@@ -671,14 +669,8 @@ public class Stereo3DView extends GLSurfaceView {
             int dxL = (halfW - dw) / 2;
             int dxR = halfW + dxL;
 
-            if (drawingHdr == Hdr.OUT_SIGNAL) {
-                src.setHdrMode(Hdr.NONE);                // 신호를 건드리지 않는다
-                subs.setLook(1f, Hdr.subtitleWhite(hdrMode));
-            } else {
-                boolean linear = drawingHdr == Hdr.OUT_LINEAR;
-                src.setHdrMode(hdrMode, linear, hdrPeakNit);
-                subs.setLook(linear ? 2.2f : 1f, 1f);
-            }
+            src.setHdrMode(hdrMode, drawingHdr, hdrPeakNit);
+            subs.setGamma(drawingHdr == Hdr.OUT_LINEAR ? 2.2f : 1f);
             float shearTop   = 0f;
             float shearSlope = 0f;
             // 단일 뷰로 내보낼 때는 시어를 걸지 않는다 — 시차는 받는 쪽이 만든다.

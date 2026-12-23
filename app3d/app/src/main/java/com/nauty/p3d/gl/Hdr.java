@@ -8,7 +8,8 @@ package com.nauty.p3d.gl;
  * <pre>
  * OUT_SDR     8비트 BT.709 로 눌러 담는다. HDR 을 못 받는 패널(ProMa, Lume Pad, RedMagic)
  * OUT_LINEAR  선형 scRGB(부동소수). 1.0 = 화면이 내는 가장 밝은 흰색. PICO 의 입체 화면
- * OUT_SIGNAL  소스의 신호(PQ·HLG) 그대로 10비트로. 받는 쪽이 HDR 을 아는 경우 — PICO 의 2D→3D 변환기
+ * OUT_SCREEN  OUT_LINEAR 와 같은 밝기를 10비트 sRGB 로. PICO 의 2D→3D 변환기. PQ 신호를 넘기면
+ *             시스템이 한 번 더 눌러 어두워진다 (헤드셋에서 잰 값: 50 nit → 24 nit)
  * </pre>
  */
 public final class Hdr {
@@ -45,7 +46,7 @@ public final class Hdr {
         return source == DOLBY ? "Dolby Vision" : source == HLG ? "HDR (HLG)" : source == PQ ? "HDR10" : null;
     }
 
-    public static final int OUT_SDR = 0, OUT_LINEAR = 1, OUT_SIGNAL = 2;
+    public static final int OUT_SDR = 0, OUT_LINEAR = 1, OUT_SCREEN = 2;
 
     /**
      * PICO Space Pro 의 화면이 내는 가장 밝은 흰색(nit). 시스템은 이보다 밝은 값을 그냥 잘라
@@ -56,9 +57,6 @@ public final class Hdr {
 
     /** 영상이 얼마나 밝은지 말해 주지 않을 때. 대부분 이 밝기에서 마스터링한다. */
     public static final float USUAL_PEAK_NIT = 1000f;
-
-    /** 신호 그대로 내보낼 때 흰 자막의 값: 203 nit (BT.2408 의 기준 흰색). */
-    public static float subtitleWhite(int source) { return source == HLG ? 0.75f : pq(203f); }
 
     /** ST.2084: 밝기(nit) → 신호 0..1. */
     public static float pq(float nit) {

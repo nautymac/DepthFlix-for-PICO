@@ -21,7 +21,7 @@ uniform float uBottomCut;    // 하단 잘라내기 경계 (원본 0.990740741, 
 uniform int uHdr;
 
 // 1 이면 SDR 로 낮추지 않고 선형 scRGB 로 낸다 (Hdr.OUT_LINEAR). 1.0 = 화면의 가장 밝은 흰색.
-uniform int uLinearOut;
+uniform int uHdrOut;         // Hdr.OUT_*: 0 = SDR, 1 = 선형, 2 = 화면 밝기에 맞춘 sRGB
 uniform float uScreenNit;    // 그 흰색의 밝기
 uniform float uPeakPq;       // 영상에서 가장 밝은 곳, PQ 신호로
 uniform float uScreenPq;     // 화면의 가장 밝은 흰색, 위의 것에 대한 비율
@@ -66,6 +66,11 @@ vec3 rollOff(vec3 c) {
     return c * (pqToLinear(vec3(p * uPeakPq)).r / m);
 }
 
+vec3 toSrgb(vec3 c) {
+    c = clamp(c, 0.0, 1.0);
+    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+
 // HLG 역 OETF + OOTF(감마 1.2). 결과 1.0 = 1000 nit 기준 최대.
 vec3 hlgToLinear(vec3 e) {
     vec3 lo = e * e / 3.0;
@@ -88,11 +93,12 @@ void main() {
     if (uHdr == 3) {
         // 돌비 비전 디코더가 화면에 맞춰 눌러 담은 그림 (Hdr.DOLBY). 원색만 옮기면 된다.
         c.rgb = BT2020_TO_709 * pow(max(c.rgb, 0.0), vec3(2.16));
-        if (uLinearOut == 0) c.rgb = pow(clamp(c.rgb, 0.0, 1.0), vec3(1.0 / 2.2));
-    } else if (uHdr != 0 && uLinearOut != 0) {
+        if (uHdrOut != 1) c.rgb = toSrgb(c.rgb);
+    } else if (uHdr != 0 && uHdrOut != 0) {
         vec3 lin = uHdr == 1 ? pqToLinear(c.rgb) : hlgToLinear(c.rgb) * 0.1;
         // BT.709 밖의 색은 음수로 남는다 — scRGB 는 그것을 색으로 읽는다.
         c.rgb = BT2020_TO_709 * rollOff(lin) * (10000.0 / uScreenNit);
+        if (uHdrOut == 2) c.rgb = toSrgb(c.rgb);
     } else if (uHdr != 0) {
         vec3 lin;
         if (uHdr == 1) lin = pqToLinear(c.rgb)  * (10000.0 / SDR_WHITE_NIT);
